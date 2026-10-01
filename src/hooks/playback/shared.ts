@@ -1,6 +1,8 @@
 import { revokeObjectUrls, totalTimeFromTrack as totalTimeFromTrackCore, trackForTime as trackForTimeCore } from '@mgomola/pwa-playback'
 import type { AudioTrack, BookItem, OfflineBook, PlaybackSession } from '../../lib/types'
 
+export const PLAYBACK_START_TIMEOUT_MS = 20_000
+
 export interface ActivePlayback {
   item: BookItem
   session: PlaybackSession
@@ -32,6 +34,31 @@ export function enableBackgroundAudio() {
   } catch {
     // The experimental API may reject changes in unsupported contexts.
   }
+}
+
+export function playbackFailureMessage(error: unknown, mediaErrorCode?: number) {
+  const errorName = error instanceof Error
+    ? error.name
+    : typeof error === 'object' && error !== null && 'name' in error
+      ? String(error.name)
+      : ''
+
+  if (errorName === 'NotAllowedError') {
+    return 'Your browser blocked audio playback. Tap Play again to start it.'
+  }
+  if (errorName === 'NotSupportedError' || mediaErrorCode === 4) {
+    return "This browser can't play the selected audio format."
+  }
+  if (mediaErrorCode === 2) {
+    return 'The audio could not load from Audiobookshelf. Check the connection and try Play again.'
+  }
+  if (mediaErrorCode === 3) {
+    return 'The browser could not decode this audio file.'
+  }
+  if (errorName === 'AbortError' || mediaErrorCode === 1) {
+    return 'Audio playback was interrupted. Tap Play to try again.'
+  }
+  return 'Audio could not start. Check the connection to Audiobookshelf and try Play again.'
 }
 
 export function hasCompleteOfflineTracks(item: BookItem, offline: OfflineBook) {

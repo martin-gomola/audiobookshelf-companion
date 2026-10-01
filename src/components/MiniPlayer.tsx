@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
 import { usePlayerContext, usePlayerTime } from '../contexts/PlayerContext'
+import { useToast } from '../contexts/ToastContext'
 import { bookItemFromOffline, getOfflineBook } from '../lib/offlineMedia'
 
 function IconPlay() {
@@ -34,12 +35,21 @@ function IconClose() {
 }
 
 export function MiniPlayer() {
+  const { showToast } = useToast()
   const client = useClient()
   const { activePlayback, isPlaying, togglePlayback, stopPlayback } = usePlayerContext()
   const { playbackTime } = usePlayerTime()
   const { playbackState, startBook, offlineBooks } = useAppContext()
   const [dismissedItemId, setDismissedItemId] = useState<string | null>(null)
   const [lastSeenItemId, setLastSeenItemId] = useState<string | null>(null)
+
+  async function resumeBook(item: Parameters<typeof startBook>[0], savedTime?: number) {
+    try {
+      await startBook(item, savedTime)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not start playback.', 'error')
+    }
+  }
 
   // The mini-player renders for either the live session or the saved one.
   // Live session wins if both exist (they should refer to the same item once
@@ -90,7 +100,7 @@ export function MiniPlayer() {
       savedDuration={playbackState?.duration ?? 0}
       offlineItem={offlineItem ? bookItemFromOffline(offlineItem) : undefined}
       onResume={(item) => {
-        void startBook(item, playbackState?.currentTime)
+        void resumeBook(item, playbackState?.currentTime)
       }}
       onDismiss={() => setDismissedItemId(resumeItemId)}
     />

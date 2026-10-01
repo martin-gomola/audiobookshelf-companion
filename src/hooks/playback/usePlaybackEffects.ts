@@ -26,6 +26,8 @@ interface UsePlaybackEffectsOptions {
   setPlaybackState: React.Dispatch<React.SetStateAction<PersistedPlaybackState | null>>
   refreshOfflineBooks?: () => Promise<void>
   skipSeconds?: number
+  onPlaybackFailure?: (error: unknown, audio: HTMLAudioElement) => void
+  playAudio?: (audio: HTMLAudioElement) => Promise<void>
 }
 
 export function usePlaybackEffects({
@@ -49,6 +51,8 @@ export function usePlaybackEffects({
   setPlaybackState,
   refreshOfflineBooks,
   skipSeconds = 30,
+  onPlaybackFailure,
+  playAudio,
 }: UsePlaybackEffectsOptions) {
   const activePlaybackCleanupRef = useRef<ActivePlayback | null>(activePlayback)
   const autoplayPlaybackRef = useRef<ActivePlayback | null>(null)
@@ -99,6 +103,11 @@ export function usePlaybackEffects({
       syncMediaSession(activePlayback, audio)
     }
     const onMediaStateChange = () => syncMediaSession(activePlayback, audio)
+    const onAudioError = () => {
+      if (audio.error) {
+        onPlaybackFailure?.(audio.error, audio)
+      }
+    }
     const onEnded = () => {
       const finishedSource = activePlayback.sources[activePlayback.trackIndex]
       if (finishedSource && !finishedSource.startsWith('blob:')) {
@@ -128,9 +137,9 @@ export function usePlaybackEffects({
         enableBackgroundAudio()
         audio.addEventListener('canplay', () => {
           enableBackgroundAudio()
-          void audio.play().catch(() => undefined)
+          void attemptAudioPlayback(audio, playAudio, onPlaybackFailure)
         }, { once: true })
-        void audio.play().catch(() => undefined)
+        void attemptAudioPlayback(audio, playAudio, onPlaybackFailure)
         return
       }
       setIsPlaying(false)
@@ -144,6 +153,7 @@ export function usePlaybackEffects({
     audio.addEventListener('pause', onPause)
     audio.addEventListener('loadedmetadata', onLoaded)
     audio.addEventListener('ended', onEnded)
+    audio.addEventListener('error', onAudioError)
     audio.addEventListener('timeupdate', onMediaStateChange)
     audio.addEventListener('durationchange', onMediaStateChange)
     audio.addEventListener('ratechange', onMediaStateChange)
@@ -153,7 +163,7 @@ export function usePlaybackEffects({
 
     if (playbackChanged) {
       enableBackgroundAudio()
-      void audio.play().catch(() => undefined)
+      void attemptAudioPlayback(audio, playAudio, onPlaybackFailure)
     }
 
     return () => {
@@ -161,6 +171,7 @@ export function usePlaybackEffects({
       audio.removeEventListener('pause', onPause)
       audio.removeEventListener('loadedmetadata', onLoaded)
       audio.removeEventListener('ended', onEnded)
+      audio.removeEventListener('error', onAudioError)
       audio.removeEventListener('timeupdate', onMediaStateChange)
       audio.removeEventListener('durationchange', onMediaStateChange)
       audio.removeEventListener('ratechange', onMediaStateChange)
@@ -179,6 +190,8 @@ export function usePlaybackEffects({
     setActivePlayback,
     setCurrentTrackDuration,
     setIsPlaying,
+    onPlaybackFailure,
+    playAudio,
   ])
 
   useEffect(() => {
@@ -317,7 +330,8 @@ export function usePlaybackEffects({
       // handler may advance the media clock silently while the PWA is locked.
       ['play', () => {
         enableBackgroundAudio()
-        void audioRef.current?.play().catch(() => undefined)
+        const audio = audioRef.current
+        if (audio) void attemptAudioPlayback(audio, playAudio, onPlaybackFailure)
       }],
       ['pause', () => audioRef.current?.pause()],
       ['seekbackward', (details) => seekBy(-(details?.seekOffset ?? skipSeconds))],
@@ -349,7 +363,7 @@ export function usePlaybackEffects({
         }
       }
     }
-  }, [activePlayback, audioRef, client, jumpToNextTrack, jumpToPreviousTrack, seekBy, seekTo, skipSeconds])
+  }, [activePlayback, audioRef, client, jumpToNextTrack, jumpToPreviousTrack, onPlaybackFailure, playAudio, seekBy, seekTo, skipSeconds])
 
   useEffect(() => {
     if (activePlayback || !('mediaSession' in navigator)) {
@@ -368,6 +382,15 @@ export function usePlaybackEffects({
       revokePlaybackSources(activePlaybackCleanupRef.current)
     }
   }, [])
+}
+
+function attemptAudioPlayback(
+  audio: HTMLAudioElement,
+  playAudio: ((audio: HTMLAudioElement) => Promise<void>) | undefined,
+  onPlaybackFailure: ((error: unknown, audio: HTMLAudioElement) => void) | undefined,
+) {
+  if (playAudio) return playAudio(audio)
+  return audio.play().catch((error) => onPlaybackFailure?.(error, audio))
 }
 
 function prefetchedSourceKey(sessionId: string, trackIndex: number) {

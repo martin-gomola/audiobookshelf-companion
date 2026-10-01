@@ -18,6 +18,7 @@ import { normalizeBaseUrl, resolveServerMode, sumDurations } from './utils'
 const proxyBase = normalizeBaseUrl(import.meta.env.VITE_ABS_PROXY_BASE ?? '')
 const dynamicProxyEnabled =
   resolveServerMode('', import.meta.env.VITE_DYNAMIC_PROXY_ENABLED) === 'dynamic-proxy'
+const API_REQUEST_TIMEOUT_MS = 15_000
 
 const loginSchema = z.object({
   user: z
@@ -225,7 +226,7 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
     return response.blob()
   }
 
-  private async request<T>(path: string, init: RequestInit = {}, retries = 2): Promise<T> {
+  private async request<T>(path: string, init: RequestInit = {}, retries = 2, timeoutMs = API_REQUEST_TIMEOUT_MS): Promise<T> {
     if (!this.requestBase()) {
       throw new Error('Server URL is not configured.')
     }
@@ -240,9 +241,17 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
 
     let lastError: Error | null = null
     for (let attempt = 0; attempt <= retries; attempt++) {
+      const controller = new AbortController()
+      let didTimeout = false
+      const timeoutId = window.setTimeout(() => {
+        didTimeout = true
+        controller.abort()
+      }, timeoutMs)
+
       try {
         const response = await fetch(this.absoluteUrl(path), {
           ...init,
+          signal: controller.signal,
           headers,
         })
 
@@ -277,11 +286,15 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
 
         return text as T
       } catch (error) {
-        lastError = error instanceof Error ? error : new Error(String(error))
-        if (error instanceof SessionExpiredError || attempt === retries) {
+        lastError = didTimeout
+          ? new Error(`Audiobookshelf did not respond within ${Math.ceil(timeoutMs / 1000)} seconds.`)
+          : error instanceof Error ? error : new Error(String(error))
+        if (didTimeout || error instanceof SessionExpiredError || attempt === retries) {
           throw lastError
         }
         await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)))
+      } finally {
+        window.clearTimeout(timeoutId)
       }
     }
 
@@ -401,7 +414,7 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
           supportedMimeTypes: ['audio/mpeg', 'audio/mp4', 'audio/flac', 'audio/ogg'],
           mediaPlayer: 'html5',
         }),
-      }),
+      }, 0),
     )
   }
 

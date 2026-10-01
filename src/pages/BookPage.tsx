@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
 import { usePlayerContext } from '../contexts/PlayerContext'
+import { useToast } from '../contexts/ToastContext'
 import { bookItemFromOffline, getOfflineBook } from '../lib/offlineMedia'
 import type { AudioTrack, DownloadProgress } from '../lib/types'
 import { formatDuration, formatProgress, formatBytes } from '../lib/utils'
@@ -63,6 +64,7 @@ function trackIndexForChapterStart(tracks: AudioTrack[], start: number, fallback
 }
 
 export function BookPage() {
+  const { showToast } = useToast()
   const { itemId } = useParams() as { itemId: string }
   const client = useClient()
   const navigate = useNavigate()
@@ -76,6 +78,7 @@ export function BookPage() {
   const [pendingDownloadTrackCount, setPendingDownloadTrackCount] = useState<number | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<(DownloadProgress & { speedBytesPerSecond: number }) | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [isStartingPlayback, setIsStartingPlayback] = useState(false)
   const downloadSpeedRef = useRef<{ bytes: number, time: number, speedBytesPerSecond: number } | null>(null)
   const offline = offlineBooks.find((book) => book.itemId === itemId)
   const offlineItem = offline ? bookItemFromOffline(offline) : undefined
@@ -118,6 +121,17 @@ export function BookPage() {
   }
 
   const currentItem = item
+
+  async function handleStartPlayback(startTime?: number) {
+    setIsStartingPlayback(true)
+    try {
+      await startBook(currentItem, startTime)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not start playback.', 'error')
+      setIsStartingPlayback(false)
+    }
+  }
+
   const progressPct = Math.round((item.progress ?? 0) * 100)
   const hasProgress = progressPct > 0
   const downloadedTrackIndices = new Set(offline?.tracks.map((track) => track.trackIndex) ?? [])
@@ -257,11 +271,13 @@ export function BookPage() {
         {canPlay ? (
           <button
             className="primary-button bd-action-main"
-            onClick={() => void startBook(item)}
-            disabled={playBlocked}
+            onClick={() => void handleStartPlayback()}
+            disabled={playBlocked || isStartingPlayback}
             title={playBlocked ? 'Not available offline — download first' : undefined}
           >
-            {playBlocked
+            {isStartingPlayback
+              ? 'Starting…'
+              : playBlocked
               ? 'Offline — not downloaded'
               : item.currentTime > 0 ? `Resume · ${formatDuration(item.currentTime)}` : 'Play'}
           </button>
@@ -479,11 +495,12 @@ export function BookPage() {
                 <button
                   key={`${chapter.start}-${index}`}
                   className={clsx('chapter-row', { downloaded: isChapterSaved })}
+                  disabled={isStartingPlayback}
                   onClick={() => {
                     if (activePlayback?.item.id === item.id) {
                       seekTo(chapter.start)
                     } else {
-                      void startBook(item, chapter.start)
+                      void handleStartPlayback(chapter.start)
                     }
                   }}
                 >

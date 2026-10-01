@@ -13,7 +13,7 @@ import { getOfflineBook } from '../lib/offlineMedia'
 import { loadBookRate, saveBookRate, savePlaybackState } from '../lib/appStorage'
 import type { BookItem, PersistedPlaybackState, PlaybackSession } from '../lib/types'
 import { clamp } from '../lib/utils'
-import { buildOfflineSession, enableBackgroundAudio, hasCompleteOfflineTracks, revokePlaybackSources, totalTimeFromTrack, trackForTime, type ActivePlayback } from './playback/shared'
+import { buildOfflineSession, enableBackgroundAudio, hasCompleteOfflineTracks, playbackFailureMessage, PLAYBACK_START_TIMEOUT_MS, revokePlaybackSources, totalTimeFromTrack, trackForTime, type ActivePlayback } from './playback/shared'
 import { usePlaybackEffects } from './playback/usePlaybackEffects'
 import { usePlaybackProgress } from './playback/usePlaybackProgress'
 import { useSkipSeconds } from './usePlaybackPrefs'
@@ -26,6 +26,7 @@ export function usePlayback(
   playbackState: PersistedPlaybackState | null,
   setPlaybackState: React.Dispatch<React.SetStateAction<PersistedPlaybackState | null>>,
   refreshOfflineBooks?: () => Promise<void>,
+  notifyPlaybackFailure?: (message: string) => void,
 ) {
   const [activePlayback, setActivePlayback] = useState<ActivePlayback | null>(null)
   const [playbackTime, setPlaybackTime] = useState(0)
@@ -42,6 +43,52 @@ export function usePlayback(
   const queryClient = useQueryClient()
   const playbackRateRef = useRef(playbackRate)
   const pendingTrackLoadRef = useRef<(() => void) | null>(null)
+  const playbackStartTimerRef = useRef<number | null>(null)
+  const playAttemptRef = useRef(0)
+  const reportPlaybackFailure = useCallback((error: unknown, audio: HTMLAudioElement) => {
+    notifyPlaybackFailure?.(playbackFailureMessage(error, audio.error?.code))
+  }, [notifyPlaybackFailure])
+  const clearPlaybackStartTimer = useCallback(() => {
+    if (playbackStartTimerRef.current !== null) {
+      window.clearTimeout(playbackStartTimerRef.current)
+      playbackStartTimerRef.current = null
+    }
+    playAttemptRef.current += 1
+  }, [])
+  const playAudio = useCallback(async (audio: HTMLAudioElement) => {
+    clearPlaybackStartTimer()
+    const attempt = playAttemptRef.current
+    playbackStartTimerRef.current = window.setTimeout(() => {
+      if (playAttemptRef.current !== attempt) return
+      playbackStartTimerRef.current = null
+      playAttemptRef.current += 1
+      notifyPlaybackFailure?.('Audio did not start within 20 seconds. Check the connection and tap Play to try again.')
+    }, PLAYBACK_START_TIMEOUT_MS)
+
+    try {
+      await audio.play()
+    } catch (error) {
+      if (playAttemptRef.current === attempt) {
+        clearPlaybackStartTimer()
+        reportPlaybackFailure(error, audio)
+      }
+    }
+  }, [clearPlaybackStartTimer, notifyPlaybackFailure, reportPlaybackFailure])
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+
+    audio.addEventListener('playing', clearPlaybackStartTimer)
+    audio.addEventListener('pause', clearPlaybackStartTimer)
+    audio.addEventListener('error', clearPlaybackStartTimer)
+    return () => {
+      audio.removeEventListener('playing', clearPlaybackStartTimer)
+      audio.removeEventListener('pause', clearPlaybackStartTimer)
+      audio.removeEventListener('error', clearPlaybackStartTimer)
+      clearPlaybackStartTimer()
+    }
+  }, [clearPlaybackStartTimer])
 
   useEffect(() => {
     activePlaybackRef.current = activePlayback
@@ -80,20 +127,17 @@ export function usePlayback(
   })
 
   const togglePlayback = useCallback(async () => {
-    if (!audioRef.current) {
+    const audio = audioRef.current
+    if (!audio) {
       return
     }
-    if (audioRef.current.paused) {
-      try {
-        enableBackgroundAudio()
-        await audioRef.current.play()
-      } catch {
-        // Browser blocked autoplay
-      }
+    if (audio.paused) {
+      enableBackgroundAudio()
+      await playAudio(audio)
       return
     }
-    audioRef.current.pause()
-  }, [])
+    audio.pause()
+  }, [playAudio, reportPlaybackFailure])
 
   const seekTo = useCallback((seconds: number) => {
     const ap = activePlaybackRef.current
@@ -128,7 +172,7 @@ export function usePlayback(
       audio.currentTime = nextTime
       if (wasPlaying) {
         enableBackgroundAudio()
-        void audio.play().catch(() => undefined)
+        void playAudio(audio)
       }
       return
     }
@@ -142,7 +186,7 @@ export function usePlayback(
       setActivePlayback({ ...ap, trackIndex: nextTrackIndex })
       if (wasPlaying) {
         enableBackgroundAudio()
-        void audio.play().catch(() => undefined)
+        void playAudio(audio)
       }
     }
     const cancel = () => {
@@ -155,7 +199,7 @@ export function usePlayback(
     audio.addEventListener('loadedmetadata', onLoaded, { once: true })
     audio.src = nextSource
     audio.load()
-  }, [])
+  }, [playAudio])
 
   const seekBy = useCallback((delta: number) => {
     const ap = activePlaybackRef.current
@@ -186,7 +230,7 @@ export function usePlayback(
       setActivePlayback(next)
       audio.currentTime = 0
       enableBackgroundAudio()
-      void audio.play().catch(() => undefined)
+      void playAudio(audio)
       return
     }
 
@@ -198,7 +242,7 @@ export function usePlayback(
       audio.currentTime = 0
       setActivePlayback(next)
       enableBackgroundAudio()
-      void audio.play().catch(() => undefined)
+      void playAudio(audio)
     }
     const cancel = () => {
       audio.removeEventListener('loadedmetadata', onLoaded)
@@ -210,7 +254,7 @@ export function usePlayback(
     audio.addEventListener('loadedmetadata', onLoaded, { once: true })
     audio.src = ap.sources[index]
     audio.load()
-  }, [])
+  }, [playAudio])
 
   const jumpToPreviousTrack = useCallback(() => {
     const ap = activePlaybackRef.current
@@ -251,6 +295,8 @@ export function usePlayback(
     setPlaybackState,
     refreshOfflineBooks,
     skipSeconds,
+    onPlaybackFailure: reportPlaybackFailure,
+    playAudio,
   })
 
   const startBook = useCallback(async (item: BookItem, startTime?: number) => {
@@ -263,7 +309,7 @@ export function usePlayback(
       playbackSession = await client.startPlayback(item.id)
     }
     if (playbackSession.audioTracks.length === 0) {
-      return
+      throw new Error('Audiobookshelf returned no playable audio tracks for this book.')
     }
     const sources = createSourcesForItem(playbackSession, offline)
     const hasSavedPosition = playbackState?.itemId === item.id && playbackState.currentTime > 0

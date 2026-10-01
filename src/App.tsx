@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { AudiobookshelfClient } from './lib/api'
@@ -18,9 +18,12 @@ import { useAbsSocket } from './hooks/useAbsSocket'
 import { usePlayback } from './hooks/usePlayback'
 import { useOffline } from './hooks/useOffline'
 import { Shell } from './components/Shell'
+import { useToast } from './contexts/ToastContext'
 
 function App() {
   const queryClient = useQueryClient()
+  const { showToast } = useToast()
+  const notifyPlaybackFailure = useCallback((message: string) => showToast(message, 'error'), [showToast])
   const [server, setServerState] = useState<ServerConfig | null>(() => loadServerConfig())
   const [session, setSessionState] = useState<UserSession | null>(() => loadUserSession())
   const isOnline = useSyncExternalStore(
@@ -94,7 +97,7 @@ function App() {
     jumpToNextTrack,
     setIsSeeking,
     audioRef,
-  } = usePlayback(client, session, playbackState, setPlaybackState, refreshOfflineBooks)
+  } = usePlayback(client, session, playbackState, setPlaybackState, refreshOfflineBooks, notifyPlaybackFailure)
 
   const appContextValue = useMemo(() => ({
     server,
