@@ -327,6 +327,8 @@ export function usePlayback(
       duration: playbackSession.duration,
     }
 
+    playbackTimeRef.current = initialTime
+    setPlaybackTime(initialTime)
     setActivePlayback((current) => {
       revokePlaybackSources(current)
       return nextPlayback

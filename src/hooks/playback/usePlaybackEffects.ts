@@ -148,13 +148,20 @@ export function usePlaybackEffects({
         navigator.mediaSession.playbackState = 'none'
       }
     }
+    const onTimeUpdate = () => {
+      const currentTime = totalTimeFromTrack(activePlayback, audio.currentTime)
+      playbackTimeRef.current = currentTime
+      setPlaybackTime(currentTime)
+      scheduleProgressCommit()
+      syncMediaSession(activePlayback, audio)
+    }
 
     audio.addEventListener('play', onPlay)
     audio.addEventListener('pause', onPause)
     audio.addEventListener('loadedmetadata', onLoaded)
     audio.addEventListener('ended', onEnded)
     audio.addEventListener('error', onAudioError)
-    audio.addEventListener('timeupdate', onMediaStateChange)
+    audio.addEventListener('timeupdate', onTimeUpdate)
     audio.addEventListener('durationchange', onMediaStateChange)
     audio.addEventListener('ratechange', onMediaStateChange)
     audio.addEventListener('seeked', onMediaStateChange)
@@ -172,7 +179,7 @@ export function usePlaybackEffects({
       audio.removeEventListener('loadedmetadata', onLoaded)
       audio.removeEventListener('ended', onEnded)
       audio.removeEventListener('error', onAudioError)
-      audio.removeEventListener('timeupdate', onMediaStateChange)
+      audio.removeEventListener('timeupdate', onTimeUpdate)
       audio.removeEventListener('durationchange', onMediaStateChange)
       audio.removeEventListener('ratechange', onMediaStateChange)
       audio.removeEventListener('seeked', onMediaStateChange)
@@ -248,21 +255,25 @@ export function usePlaybackEffects({
     }
 
     const audio = audioRef.current
+    const updatePlaybackTime = () => {
+      const currentTime = totalTimeFromTrack(activePlayback, audio.currentTime)
+      playbackTimeRef.current = currentTime
+      setPlaybackTime(currentTime)
+    }
     const interval = window.setInterval(() => {
       if (!audio.paused) {
-        setPlaybackTime(totalTimeFromTrack(activePlayback, audio.currentTime))
+        updatePlaybackTime()
         scheduleProgressCommit()
       }
     }, 1000)
 
-    const onSeeked = () => setPlaybackTime(totalTimeFromTrack(activePlayback, audio.currentTime))
-    audio.addEventListener('seeked', onSeeked)
+    audio.addEventListener('seeked', updatePlaybackTime)
 
     return () => {
       window.clearInterval(interval)
-      audio.removeEventListener('seeked', onSeeked)
+      audio.removeEventListener('seeked', updatePlaybackTime)
     }
-  }, [activePlayback, audioRef, scheduleProgressCommit, setPlaybackTime])
+  }, [activePlayback, audioRef, playbackTimeRef, scheduleProgressCommit, setPlaybackTime])
 
   useEffect(() => {
     if (!activePlayback) {
