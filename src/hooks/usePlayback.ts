@@ -137,7 +137,7 @@ export function usePlayback(
       return
     }
     audio.pause()
-  }, [playAudio, reportPlaybackFailure])
+  }, [playAudio])
 
   const seekTo = useCallback((seconds: number) => {
     const ap = activePlaybackRef.current

@@ -193,12 +193,15 @@ export function usePlaybackEffects({
     jumpToNextTrack,
     playbackRate,
     playbackStateRef,
+    playbackTimeRef,
     refreshOfflineBooks,
     setActivePlayback,
     setCurrentTrackDuration,
     setIsPlaying,
+    setPlaybackTime,
     onPlaybackFailure,
     playAudio,
+    scheduleProgressCommit,
   ])
 
   useEffect(() => {
