@@ -11,6 +11,7 @@ import type { PlayerContextValue } from '../contexts/PlayerContext'
 import type { ActivePlayback } from '../hooks/usePlayback'
 import type { AudiobookshelfClient } from '../lib/api'
 import type { BookItem, PlaybackSession } from '../lib/types'
+import { ToastProvider } from './Toast'
 import { MiniPlayer } from './MiniPlayer'
 
 const item = { id: 'book-1', title: 'Book', author: 'Author', coverPath: null } as BookItem
@@ -53,15 +54,17 @@ function renderMiniPlayer(stopPlayback: () => void) {
 
   render(
     <MemoryRouter>
-      <ClientContext.Provider value={client}>
-        <AppContext.Provider value={app}>
-          <PlayerContext.Provider value={player}>
-            <PlayerTimeContext.Provider value={{ playbackTime: 0, currentTrackDuration: 1 }}>
-              <MiniPlayer />
-            </PlayerTimeContext.Provider>
-          </PlayerContext.Provider>
-        </AppContext.Provider>
-      </ClientContext.Provider>
+      <ToastProvider>
+        <ClientContext.Provider value={client}>
+          <AppContext.Provider value={app}>
+            <PlayerContext.Provider value={player}>
+              <PlayerTimeContext.Provider value={{ playbackTime: 0, currentTrackDuration: 1 }}>
+                <MiniPlayer />
+              </PlayerTimeContext.Provider>
+            </PlayerContext.Provider>
+          </AppContext.Provider>
+        </ClientContext.Provider>
+      </ToastProvider>
     </MemoryRouter>,
   )
   return player

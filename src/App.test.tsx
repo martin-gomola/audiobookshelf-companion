@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import App from './App'
+import { ToastProvider } from './components/Toast'
 
 describe('App', () => {
   beforeEach(() => {
@@ -13,9 +14,11 @@ describe('App', () => {
   it('renders the server onboarding screen when no server is configured', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
+        <ToastProvider>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ToastProvider>
       </QueryClientProvider>,
     )
 

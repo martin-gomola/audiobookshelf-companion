@@ -94,6 +94,7 @@ function getMediaClient() {
   const migration: IndexedDbMigration = {
     id: MIGRATION_ID,
     migrate: migrateLegacyRecords,
+    cleanup: clearLegacyRecords,
   }
   mediaStorage = new IndexedDbOfflineStorage({
     databaseName: DB_NAME,
@@ -599,6 +600,16 @@ async function migrateLegacyRecords(db: IDBPDatabase) {
   }
 
   return { assets, objects }
+}
+
+async function clearLegacyRecords(db: IDBPDatabase) {
+  const legacyStores = [LEGACY_BOOK_STORE, LEGACY_TRACK_STORE, LEGACY_EBOOK_STORE]
+    .filter((storeName) => db.objectStoreNames.contains(storeName))
+  if (legacyStores.length === 0) return
+
+  const transaction = db.transaction(legacyStores, 'readwrite')
+  await Promise.all(legacyStores.map((storeName) => transaction.objectStore(storeName).clear()))
+  await transaction.done
 }
 
 async function legacyBinary(record: LegacyTrackRecord | LegacyEbookRecord) {

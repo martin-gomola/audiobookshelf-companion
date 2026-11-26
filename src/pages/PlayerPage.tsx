@@ -609,7 +609,7 @@ function PlayerPage() {
         {showSleepTimer ? (
           <div className="player-action-panel">
             <div className="sleep-timer-row">
-              {[5, 10, 15, 30, 60].map((min) => (
+              {[10, 15, 30, 60].map((min) => (
                 <button
                   key={min}
                   className={clsx('ghost-button sleep-timer-btn', { active: sleepTimer.mode === 'minutes' && sleepTimer.minutes === min })}

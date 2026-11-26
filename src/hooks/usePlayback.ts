@@ -163,7 +163,9 @@ export function usePlayback(
     }
 
     // Cross-track seek: assigning a new src resets the element to readyState 0,
-    // so currentTime/play must wait for loadedmetadata. We also defer the
+    // so currentTime/play must wait until media data is available. Avoid
+    // assigning currentTime inside loadedmetadata: WebKit can then disable
+    // future seeking on the element in an installed iOS PWA. We also defer the
     // setActivePlayback() call until after the source is wired up — calling it
     // first would re-run the main playback effect which unconditionally calls
     // audio.play(), producing a spurious play() on a still-loading element.
@@ -190,13 +192,13 @@ export function usePlayback(
       }
     }
     const cancel = () => {
-      audio.removeEventListener('loadedmetadata', onLoaded)
+      audio.removeEventListener('loadeddata', onLoaded)
       if (pendingTrackLoadRef.current === cancel) {
         pendingTrackLoadRef.current = null
       }
     }
     pendingTrackLoadRef.current = cancel
-    audio.addEventListener('loadedmetadata', onLoaded, { once: true })
+    audio.addEventListener('loadeddata', onLoaded, { once: true })
     audio.src = nextSource
     audio.load()
   }, [playAudio])
@@ -245,13 +247,13 @@ export function usePlayback(
       void playAudio(audio)
     }
     const cancel = () => {
-      audio.removeEventListener('loadedmetadata', onLoaded)
+      audio.removeEventListener('loadeddata', onLoaded)
       if (pendingTrackLoadRef.current === cancel) {
         pendingTrackLoadRef.current = null
       }
     }
     pendingTrackLoadRef.current = cancel
-    audio.addEventListener('loadedmetadata', onLoaded, { once: true })
+    audio.addEventListener('loadeddata', onLoaded, { once: true })
     audio.src = ap.sources[index]
     audio.load()
   }, [playAudio])

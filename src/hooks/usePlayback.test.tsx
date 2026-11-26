@@ -160,7 +160,7 @@ describe('usePlayback', () => {
     expect(currentTime).toBe(54)
   })
 
-  it('defers currentTime and play until loadedmetadata when seeking across tracks', async () => {
+  it('defers currentTime and play until loadeddata when seeking across tracks', async () => {
     const client = {
       startPlayback: vi.fn().mockResolvedValue(playbackSession),
       streamUrl: vi.fn((path: string) => `https://example.test${path}`),
@@ -221,15 +221,16 @@ describe('usePlayback', () => {
     })
 
     // Source should be swapped to the new track and load() called, but
-    // currentTime must wait for loadedmetadata so the seek doesn't get dropped
-    // on a still-loading media element.
+    // currentTime must wait until media data is available so the seek isn't
+    // dropped on a still-loading element or performed inside WebKit's
+    // loadedmetadata handler (which can disable later seeks in iOS PWAs).
     expect(src).toBe('https://example.test/track-2.mp3')
     expect(load).toHaveBeenCalled()
     expect(currentTime).toBe(0)
 
-    // Once metadata loads, currentTime is set to within-track time and play resumes.
+    // Once media data loads, currentTime is set to within-track time and play resumes.
     act(() => {
-      audio.dispatchEvent(new Event('loadedmetadata'))
+      audio.dispatchEvent(new Event('loadeddata'))
     })
 
     expect(currentTime).toBe(30)

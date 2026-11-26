@@ -10,6 +10,7 @@ import { ClientContext } from '../contexts/ClientContext'
 import { PlayerContext, type PlayerContextValue } from '../contexts/PlayerContext'
 import type { AudiobookshelfClient } from '../lib/api'
 import type { BookItem, DownloadBookOptions, OfflineBook } from '../lib/types'
+import { ToastProvider } from '../components/Toast'
 
 vi.mock('../lib/offlineMedia', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/offlineMedia')>()
@@ -145,17 +146,19 @@ function renderBookPage({
 
   render(
     <QueryClientProvider client={queryClient}>
-      <ClientContext.Provider value={client}>
-        <AppContext.Provider value={appContextValue}>
-          <PlayerContext.Provider value={playerContextValue}>
-            <MemoryRouter initialEntries={[`/book/${item.id}`]}>
-              <Routes>
-                <Route path="/book/:itemId" element={<BookPage />} />
-              </Routes>
-            </MemoryRouter>
-          </PlayerContext.Provider>
-        </AppContext.Provider>
-      </ClientContext.Provider>
+      <ToastProvider>
+        <ClientContext.Provider value={client}>
+          <AppContext.Provider value={appContextValue}>
+            <PlayerContext.Provider value={playerContextValue}>
+              <MemoryRouter initialEntries={[`/book/${item.id}`]}>
+                <Routes>
+                  <Route path="/book/:itemId" element={<BookPage />} />
+                </Routes>
+              </MemoryRouter>
+            </PlayerContext.Provider>
+          </AppContext.Provider>
+        </ClientContext.Provider>
+      </ToastProvider>
     </QueryClientProvider>,
   )
 

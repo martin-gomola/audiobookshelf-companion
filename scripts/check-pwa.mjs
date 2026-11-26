@@ -98,8 +98,16 @@ for (const source of [viteSource, serverSource, nginxSecuritySource]) {
 }
 requireCondition(viteSource.includes('preview: {'), 'Vite preview must emit security headers')
 requireCondition(
-  (nginxSource.match(/include \/etc\/nginx\/security-headers\.conf;/g) ?? []).length === 7,
+  (nginxSource.match(/include \/etc\/nginx\/security-headers\.conf;/g) ?? []).length === 8,
   'every Nginx location with local headers must include the shared security headers',
+)
+requireCondition(
+  /location \/abs\/ \{[\s\S]*?include \/etc\/nginx\/security-headers\.conf;/.test(nginxSource),
+  'ABS proxy responses must retain the shared security headers',
+)
+requireCondition(
+  nginxSource.includes('add_header X-Accel-Buffering "no" always;'),
+  'ABS media responses must disable buffering in downstream Nginx proxies',
 )
 
 const installHandler = sourceWorker.match(/self\.addEventListener\('install',[\s\S]*?\n}\)/)?.[0] ?? ''

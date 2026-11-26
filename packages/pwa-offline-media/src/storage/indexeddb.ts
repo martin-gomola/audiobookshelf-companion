@@ -10,6 +10,7 @@ export interface IndexedDbMigrationResult {
 export interface IndexedDbMigration {
   id: string
   migrate: (db: IDBPDatabase) => Promise<IndexedDbMigrationResult>
+  cleanup?: (db: IDBPDatabase) => Promise<void>
 }
 
 export interface IndexedDbOfflineStorageOptions {
@@ -25,6 +26,7 @@ export interface IndexedDbOfflineStorageOptions {
 interface MigrationRecord {
   id: string
   completedAt: number
+  cleanedAt?: number
 }
 
 export class IndexedDbOfflineStorage implements OfflineStorage {
@@ -141,23 +143,29 @@ export class IndexedDbOfflineStorage implements OfflineStorage {
   private async runMigration(db: IDBPDatabase) {
     if (!this.migration) return
 
-    const marker = await db.get(this.migrationStoreName, this.migration.id) as MigrationRecord | undefined
-    if (marker) return
-
-    const result = await this.migration.migrate(db)
-    const tx = db.transaction(
-      [this.assetStoreName, this.objectStoreName, this.migrationStoreName],
-      'readwrite',
-    )
-    await Promise.all([
-      ...(result.assets ?? []).map((asset) => tx.objectStore(this.assetStoreName).put(copyAsset(asset))),
-      ...(result.objects ?? []).map((object) => tx.objectStore(this.objectStoreName).put(copyObject(object))),
-      tx.objectStore(this.migrationStoreName).put({
+    let marker = await db.get(this.migrationStoreName, this.migration.id) as MigrationRecord | undefined
+    if (!marker) {
+      const result = await this.migration.migrate(db)
+      const tx = db.transaction(
+        [this.assetStoreName, this.objectStoreName, this.migrationStoreName],
+        'readwrite',
+      )
+      marker = {
         id: this.migration.id,
         completedAt: Date.now(),
-      } satisfies MigrationRecord),
-    ])
-    await tx.done
+      }
+      await Promise.all([
+        ...(result.assets ?? []).map((asset) => tx.objectStore(this.assetStoreName).put(copyAsset(asset))),
+        ...(result.objects ?? []).map((object) => tx.objectStore(this.objectStoreName).put(copyObject(object))),
+        tx.objectStore(this.migrationStoreName).put(marker),
+      ])
+      await tx.done
+    }
+
+    if (this.migration.cleanup && !marker.cleanedAt) {
+      await this.migration.cleanup(db)
+      await db.put(this.migrationStoreName, { ...marker, cleanedAt: Date.now() })
+    }
   }
 
   private async deleteChunksForAsset(db: IDBPDatabase, assetId: string) {

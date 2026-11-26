@@ -149,10 +149,10 @@ describe('PlayerPage sleep timer', () => {
     const { client, playerContextValue, showToast } = renderPlayerPage()
 
     fireEvent.click(screen.getByRole('button', { name: /sleep timer/i }))
-    fireEvent.click(screen.getByRole('button', { name: '5m' }))
+    fireEvent.click(screen.getByRole('button', { name: '10m' }))
 
     await act(async () => {
-      vi.advanceTimersByTime(5 * 60 * 1000 + 1000)
+      vi.advanceTimersByTime(10 * 60 * 1000 + 1000)
       await Promise.resolve()
       await Promise.resolve()
     })
