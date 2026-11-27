@@ -116,43 +116,38 @@ function ActiveMiniPlayer({
   onDismiss,
 }: ActiveMiniPlayerProps) {
   return (
-    <Link className="mini-player" to="/player">
+    <div className="mini-player" role="group" aria-label="Current playback">
       <div className="mini-player-progress">
         <div className="mini-player-progress-fill" style={{ width: `${progress}%` }} />
       </div>
       <div className="mini-player-body">
-        <div className="mini-player-cover">
-          {coverUrl ? <img src={coverUrl} alt="" /> : null}
-        </div>
-        <div className="mini-player-info">
-          <strong>{title}</strong>
-          <span>{author}</span>
-        </div>
+        <Link className="mini-player-link" to="/player">
+          <div className="mini-player-cover">
+            {coverUrl ? <img src={coverUrl} alt="" /> : null}
+          </div>
+          <div className="mini-player-info">
+            <strong>{title}</strong>
+            <span>{author}</span>
+          </div>
+        </Link>
         <div className="mini-player-controls">
           <button
             className="mini-player-play"
-            onClick={(event) => {
-              event.preventDefault()
-              onTogglePlay()
-            }}
+            onClick={onTogglePlay}
             aria-label={isPlaying ? 'Pause' : 'Play'}
           >
             {isPlaying ? <IconPause /> : <IconPlay />}
           </button>
           <button
             className="mini-player-close"
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              onDismiss()
-            }}
+            onClick={onDismiss}
             aria-label="Stop and close"
           >
             <IconClose />
           </button>
         </div>
       </div>
-    </Link>
+    </div>
   )
 }
 

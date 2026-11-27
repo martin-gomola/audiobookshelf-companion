@@ -437,7 +437,7 @@ function PlayerPage() {
           </p>
         </div>
 
-        <label className={clsx('scrubber', { seeking: seekPreview !== null })}>
+        <div className={clsx('scrubber', { seeking: seekPreview !== null })}>
           <div className="scrubber-track-wrapper">
             <span className="scrubber-track" aria-hidden="true">
               <span className="scrubber-buffer" style={{ width: `${Math.max(bufferedPct, localSeekPct)}%` }} />
@@ -488,7 +488,7 @@ function PlayerPage() {
               <span aria-hidden="true">&nbsp;</span>
             )}
           </div>
-        </label>
+        </div>
 
         <div className="player-controls">
           <button
@@ -533,12 +533,17 @@ function PlayerPage() {
           </span>
           <span className="player-stat-divider" />
           <label className="player-stat-inline">
-            <span className="stat-label">Rate</span>
-            <select value={playbackRate} onChange={(event) => setPlaybackRate(Number(event.target.value))}>
-              {[0.8, 1, 1.1, 1.2, 1.25, 1.5, 1.75, 2].map((rate) => (
-                <option key={rate} value={rate}>{rate}x</option>
-              ))}
-            </select>
+            <span className="stat-label">Speed</span>
+            <span className="player-rate-control">
+              <select value={playbackRate} onChange={(event) => setPlaybackRate(Number(event.target.value))}>
+                {[0.8, 1, 1.1, 1.2, 1.25, 1.5, 1.75, 2].map((rate) => (
+                  <option key={rate} value={rate}>{rate}x</option>
+                ))}
+              </select>
+              <svg className="select-indicator" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
           </label>
           <span className="player-stat-divider" />
           <span className="player-stat-inline">
@@ -614,6 +619,7 @@ function PlayerPage() {
                   key={min}
                   className={clsx('ghost-button sleep-timer-btn', { active: sleepTimer.mode === 'minutes' && sleepTimer.minutes === min })}
                   onClick={() => setSleepMinutes(min)}
+                  aria-pressed={sleepTimer.mode === 'minutes' && sleepTimer.minutes === min}
                 >
                   {min}m
                 </button>
@@ -621,6 +627,7 @@ function PlayerPage() {
               <button
                 className={clsx('ghost-button sleep-timer-btn', { active: sleepTimer.mode === 'end-of-chapter' })}
                 onClick={setSleepEndOfChapter}
+                aria-pressed={sleepTimer.mode === 'end-of-chapter'}
               >
                 End of chapter
               </button>
@@ -633,17 +640,22 @@ function PlayerPage() {
 
         {showBookmarks ? (
           <div className="player-action-panel">
-            <div className="bookmark-form">
-              <input
-                value={bookmarkTitle}
-                onChange={(event) => setBookmarkTitle(event.target.value)}
-                placeholder="Name this moment"
-                className="bookmark-input"
-              />
-              <button className="primary-button bookmark-add-btn" onClick={() => void addBookmark()}>
+            <form className="bookmark-form" onSubmit={(event) => {
+              event.preventDefault()
+              void addBookmark()
+            }}>
+              <label className="field bookmark-field">
+                <span>Bookmark name</span>
+                <input
+                  value={bookmarkTitle}
+                  onChange={(event) => setBookmarkTitle(event.target.value)}
+                  placeholder="Optional"
+                />
+              </label>
+              <button className="primary-button bookmark-add-btn" type="submit">
                 Save {formatDuration(playbackTime)}
               </button>
-            </div>
+            </form>
             <div className="player-action-panel-meta">
               <span className="muted bookmark-meta">
                 {mergedBookmarks.length === 0
@@ -767,7 +779,6 @@ function PlayerResumeGate() {
           <button
             className="primary-button"
             onClick={() => void itemQuery.refetch()}
-            style={{ marginTop: 'var(--space-3)' }}
           >
             Retry
           </button>
@@ -798,7 +809,6 @@ function PlayerResumeGate() {
           <button
             className="primary-button"
             onClick={() => void attemptResume()}
-            style={{ marginTop: 'var(--space-3)' }}
           >
             Try again
           </button>

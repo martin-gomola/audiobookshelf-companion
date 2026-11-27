@@ -49,7 +49,7 @@ function StatsPage() {
         <section className="card">
           <h1>Listening stats</h1>
           <p className="muted">Couldn't load stats. Check your connection and try again.</p>
-          <button className="primary-button" onClick={() => void statsQuery.refetch()} style={{ marginTop: 'var(--space-3)' }}>
+          <button className="primary-button" onClick={() => void statsQuery.refetch()}>
             Retry
           </button>
         </section>
@@ -70,7 +70,7 @@ function StatsPage() {
     <main className="screen">
       <section className="card">
         <h1>Listening stats</h1>
-        <div className="player-stats-inline" style={{ marginTop: 'var(--space-3)' }}>
+        <div className="player-stats-inline">
           <span className="player-stat-inline">
             <span className="stat-label">Today</span>
             <strong>{formatHoursMinutes(stats.today)}</strong>
@@ -96,7 +96,7 @@ function StatsPage() {
           <div className="stats-day-grid">
             {DAY_ORDER.map((day) => {
               const seconds = stats.dayOfWeek[day] ?? 0
-              const pct = maxDayOfWeek > 0 ? Math.max(2, (seconds / maxDayOfWeek) * 100) : 0
+              const pct = (seconds / maxDayOfWeek) * 100
               return (
                 <div key={day} className="stats-day-row">
                   <span className="stats-day-label">{day.slice(0, 3)}</span>

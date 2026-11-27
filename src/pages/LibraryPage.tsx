@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useDeferredValue } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import clsx from 'clsx'
 
 import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
@@ -12,7 +11,7 @@ import { orderItemsByIds } from '../lib/libraryOrdering'
 
 function IconGrid() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" />
       <rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" />
     </svg>
@@ -21,7 +20,7 @@ function IconGrid() {
 
 function IconList() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
       <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
     </svg>
@@ -30,7 +29,7 @@ function IconList() {
 
 function IconDownload() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
       <polyline points="7 10 12 15 17 10" />
       <line x1="12" y1="15" x2="12" y2="3" />
@@ -42,28 +41,21 @@ const PAGE_SIZE = 40
 
 export function LibraryPage() {
   const { libraryId } = useParams() as { libraryId: string }
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const client = useClient()
   const { offlineBooks } = useAppContext()
   const { librariesQuery } = usePrimaryLibrary()
   const collectionsQuery = useCollections(libraryId)
   const [search, setSearch] = useState('')
-  const [activeCollection, setActiveCollection] = useState<string | null>(
-    searchParams.get('collection'),
-  )
-  const [activeCollectionLibraryId, setActiveCollectionLibraryId] = useState(libraryId)
+  const activeCollection = searchParams.get('collection')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [offlineOnly, setOfflineOnly] = useState<boolean>(searchParams.get('offline') === '1')
+  const offlineOnly = searchParams.get('offline') === '1'
   const deferredSearch = useDeferredValue(search)
+  const searchRef = useRef<HTMLInputElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  if (activeCollectionLibraryId !== libraryId) {
-    setActiveCollectionLibraryId(libraryId)
-    setActiveCollection(null)
-  }
-
   const selectCollection = useCallback((id: string | null) => {
-    setActiveCollection(id)
     setSearchParams((prev) => {
       if (id) {
         prev.set('collection', id)
@@ -75,19 +67,15 @@ export function LibraryPage() {
   }, [setSearchParams])
 
   const toggleOfflineOnly = useCallback(() => {
-    setOfflineOnly((prev) => {
-      const next = !prev
-      setSearchParams((params) => {
-        if (next) {
-          params.set('offline', '1')
-        } else {
-          params.delete('offline')
-        }
-        return params
-      }, { replace: true })
-      return next
-    })
-  }, [setSearchParams])
+    setSearchParams((params) => {
+      if (offlineOnly) {
+        params.delete('offline')
+      } else {
+        params.set('offline', '1')
+      }
+      return params
+    }, { replace: true })
+  }, [offlineOnly, setSearchParams])
 
   const query = useInfiniteQuery({
     queryKey: ['library-paginated', libraryId],
@@ -129,8 +117,8 @@ export function LibraryPage() {
     if (offlineOnly) {
       items = items.filter((item) => offlineBookIds.has(item.id))
     }
-    if (deferredSearch) {
-      const needle = deferredSearch.toLowerCase()
+    const needle = deferredSearch.trim().toLowerCase()
+    if (needle) {
       items = items.filter((item) =>
         `${item.title} ${item.author}`.toLowerCase().includes(needle),
       )
@@ -155,137 +143,146 @@ export function LibraryPage() {
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fetchMore])
+  }, [fetchMore, query.error])
 
-  const libraryName = librariesQuery.data?.find((library) => library.id === libraryId)?.name ?? 'Library'
-  const totalLoaded = allItems.length
+  const libraries = librariesQuery.data ?? []
+  const currentLibrary = libraries.find((library) => library.id === libraryId)
+  const libraryName = currentLibrary?.name ?? 'Library'
   const totalAvailable = query.data?.pages[0]?.total ?? 0
+  let resultsNote = ''
+  if (query.hasNextPage) {
+    if (query.isFetchingNextPage || filtered.length === 0) resultsNote = 'Loading more books…'
+  } else if (filtered.length) {
+    resultsNote = `${filtered.length} of ${totalAvailable} books`
+  } else if (deferredSearch.trim()) {
+    resultsNote = 'No matches. Try a different title or author, or clear your search.'
+  } else if (offlineOnly) {
+    resultsNote = 'No downloaded books in this view. Turn off the download filter to browse all books.'
+  } else {
+    resultsNote = activeCollection ? 'No books in this collection.' : 'This library is empty.'
+  }
 
   return (
     <main className="screen library-screen">
-      <section className="screen-header">
-        <h2>{libraryName}</h2>
-      </section>
-
-      <section className="library-toolbar">
-        <div className="library-pills">
-          {(librariesQuery.data ?? []).map((library) => (
-            <Link
-              key={library.id}
-              className={clsx('pill-link', { active: library.id === libraryId })}
-              to={`/library/${library.id}`}
+      <header className="screen-header library-header">
+        {libraries.length > 1 ? (
+          <div className="library-title-select">
+            <h1>{libraryName}</h1>
+            <select
+              aria-label="Select library"
+              value={currentLibrary?.id ?? ''}
+              onChange={(event) => navigate(`/library/${event.target.value}${offlineOnly ? '?offline=1' : ''}`)}
             >
-              {library.name}
-            </Link>
-          ))}
-        </div>
+              {!currentLibrary && <option value="" disabled>Library</option>}
+              {libraries.map((library) => <option key={library.id} value={library.id}>{library.name}</option>)}
+            </select>
+            <svg className="select-indicator" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
+        ) : <h1>{libraryName}</h1>}
         <div className="library-toolbar-actions">
           <button
             type="button"
-            className={clsx('view-toggle-btn offline-filter-btn', { active: offlineOnly })}
+            className="view-toggle-btn offline-filter-btn"
             onClick={toggleOfflineOnly}
             aria-pressed={offlineOnly}
-            aria-label={offlineOnly ? 'Show all books' : 'Show only downloaded books'}
+            aria-label="Show only downloaded books"
             title={offlineOnly ? 'Showing downloaded only' : 'Show downloaded only'}
           >
             <IconDownload />
             {offlineBookIds.size > 0 ? (
-              <span className="offline-filter-count">{offlineBookIds.size}</span>
+              <span className="offline-filter-count" aria-hidden="true">{offlineBookIds.size}</span>
             ) : null}
           </button>
-          <div className="view-toggle">
+          <div className="view-toggle" role="group" aria-label="Library layout">
             <button
-              className={clsx('view-toggle-btn', { active: viewMode === 'grid' })}
+              type="button"
+              className="view-toggle-btn"
               onClick={() => setViewMode('grid')}
               aria-label="Grid view"
+              aria-pressed={viewMode === 'grid'}
             >
               <IconGrid />
             </button>
             <button
-              className={clsx('view-toggle-btn', { active: viewMode === 'list' })}
+              type="button"
+              className="view-toggle-btn"
               onClick={() => setViewMode('list')}
               aria-label="List view"
+              aria-pressed={viewMode === 'list'}
             >
               <IconList />
             </button>
           </div>
         </div>
-      </section>
+      </header>
+
+      <div className="library-search-control">
+        <label htmlFor="library-search">Search<span className="sr-only"> library</span></label>
+        <input
+          id="library-search"
+          ref={searchRef}
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Title or author"
+        />
+        {search && (
+          <button type="button" className="library-search-clear" aria-label="Clear search" onClick={() => {
+            setSearch('')
+            searchRef.current?.focus()
+          }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
+      </div>
 
       {(collectionsQuery.data?.length ?? 0) > 0 ? (
-        <section className="library-toolbar">
-          <div className="library-pills">
+        <div className="library-pills" role="group" aria-label="Collections">
+          <button
+            type="button"
+            className="pill-link"
+            aria-pressed={!activeCollection}
+            onClick={() => selectCollection(null)}
+          >
+            All
+          </button>
+          {collectionsQuery.data!.map((col) => (
             <button
-              className={clsx('pill-link', !activeCollection && 'active')}
-              onClick={() => selectCollection(null)}
+              key={col.id}
+              type="button"
+              className="pill-link"
+              aria-pressed={activeCollection === col.id}
+              onClick={() => selectCollection(col.id)}
             >
-              All
+              {col.name}
             </button>
-            {collectionsQuery.data!.map((col) => (
-              <button
-                key={col.id}
-                className={clsx('pill-link', activeCollection === col.id && 'active')}
-                onClick={() => selectCollection(col.id)}
-              >
-                {col.name}
-              </button>
-            ))}
-          </div>
-        </section>
+          ))}
+        </div>
       ) : null}
 
-      <label className="field search-field">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by author or title…" />
-      </label>
-
       {query.isPending ? (
-        <p className="muted" style={{ textAlign: 'center', padding: '40px 0' }}>Loading…</p>
+        <p className="muted library-results-note" role="status">Loading books…</p>
       ) : query.error ? (
         <section className="card">
-          <h2>Request failed</h2>
+          <h2>Couldn’t load books</h2>
           <p className="muted">{(query.error as Error).message}</p>
+          <button className="primary-button" type="button" onClick={() => void query.refetch()} disabled={query.isFetching}>Retry</button>
         </section>
-      ) : offlineOnly && filtered.length === 0 && !query.isFetchingNextPage && !query.hasNextPage ? (
-        <section className="card" style={{ textAlign: 'center' }}>
-          <p className="muted">
-            {offlineBookIds.size === 0
-              ? 'No downloaded books in this library yet. Open a book to download it for offline use.'
-              : 'No downloaded books match the current filters.'}
-          </p>
-        </section>
-      ) : viewMode === 'grid' ? (
-        <>
-          <div className="book-grid">
-            {filtered.map((item) => (
-              <BookCard key={item.id} item={item} />
-            ))}
-          </div>
-          <div ref={sentinelRef} style={{ height: 1 }} />
-          {query.isFetchingNextPage ? (
-            <p className="muted" style={{ textAlign: 'center', padding: '16px' }}>Loading more…</p>
-          ) : null}
-          {!query.hasNextPage && totalLoaded > 0 ? (
-            <p className="muted" style={{ textAlign: 'center', padding: '12px', fontSize: '0.8rem' }}>
-              {totalLoaded} of {totalAvailable} books
-            </p>
-          ) : null}
-        </>
       ) : (
         <>
-          <div className="book-list">
-            {filtered.map((item) => (
-              <BookListItem key={item.id} item={item} isOffline={offlineBooks.some((b) => b.itemId === item.id && b.status === 'downloaded')} />
-            ))}
-          </div>
-          <div ref={sentinelRef} style={{ height: 1 }} />
-          {query.isFetchingNextPage ? (
-            <p className="muted" style={{ textAlign: 'center', padding: '16px' }}>Loading more…</p>
-          ) : null}
-          {!query.hasNextPage && totalLoaded > 0 ? (
-            <p className="muted" style={{ textAlign: 'center', padding: '12px', fontSize: '0.8rem' }}>
-              {totalLoaded} of {totalAvailable} books
-            </p>
-          ) : null}
+          {filtered.length > 0 && (
+            <div className={viewMode === 'grid' ? 'book-grid' : 'book-list'}>
+              {filtered.map((item) => viewMode === 'grid'
+                ? <BookCard key={item.id} item={item} />
+                : <BookListItem key={item.id} item={item} isOffline={offlineBookIds.has(item.id)} />)}
+            </div>
+          )}
+          <p className="muted library-results-note" role="status">{resultsNote}</p>
+          {query.hasNextPage && <div ref={sentinelRef} className="library-pagination-sentinel" />}
         </>
       )}
     </main>

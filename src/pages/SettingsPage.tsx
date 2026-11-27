@@ -186,7 +186,7 @@ function SettingsPage() {
               {THEME_OPTIONS.map((opt) => (
                 <button
                   key={opt.value}
-                  className={`theme-toggle-btn${theme === opt.value ? ' active' : ''}`}
+                  className="theme-toggle-btn"
                   onClick={() => setTheme(opt.value)}
                   aria-pressed={theme === opt.value}
                 >
@@ -208,7 +208,7 @@ function SettingsPage() {
               {SKIP_SECONDS_OPTIONS.map((value) => (
                 <button
                   key={value}
-                  className={`theme-toggle-btn${skipSeconds === value ? ' active' : ''}`}
+                  className="theme-toggle-btn"
                   onClick={() => setSkipSeconds(value)}
                   aria-pressed={skipSeconds === value}
                 >
@@ -331,7 +331,7 @@ function SettingsPage() {
             }}
           >
             <SettingsLeading icon="forget" title="Forget server" tone="danger" />
-            <span className="settings-action-hint">Remove all local data</span>
+            <span className="settings-action-hint">Clear server and sign-in</span>
           </button>
         </div>
       </section>

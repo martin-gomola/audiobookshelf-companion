@@ -14,6 +14,7 @@ import type {
   UserSession,
 } from './types'
 import { normalizeBaseUrl, resolveServerMode, sumDurations } from './utils'
+import { APP_VERSION } from '../utils/version'
 
 const proxyBase = normalizeBaseUrl(import.meta.env.VITE_ABS_PROXY_BASE ?? '')
 const dynamicProxyEnabled =
@@ -406,7 +407,7 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
           deviceInfo: {
             deviceId: 'beskar-pwa',
             clientName: 'Audiobookshelf Companion',
-            clientVersion: '0.1.0',
+            clientVersion: APP_VERSION,
             manufacturer: 'Web',
             model: navigator.userAgent,
           },

@@ -1,6 +1,5 @@
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import clsx from 'clsx'
 
 import { usePrimaryLibrary } from '../hooks/useLibraries'
 
@@ -86,9 +85,14 @@ export function BottomNav() {
   ]
 
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Main navigation">
       {items.map(({ key, href, label, icon: Icon, isActive }) => (
-        <Link key={key} className={clsx('nav-link', { active: isActive(location.pathname) })} to={href}>
+        <Link
+          key={key}
+          className="nav-link"
+          to={href}
+          aria-current={isActive(location.pathname) ? (location.pathname === href ? 'page' : 'location') : undefined}
+        >
           <Icon />
           <span>{label}</span>
         </Link>
