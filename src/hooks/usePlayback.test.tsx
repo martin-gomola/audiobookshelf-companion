@@ -19,7 +19,6 @@ vi.mock('../lib/appStorage', () => ({
   savePlaybackState: vi.fn(),
   enqueueProgress: vi.fn(),
   loadProgressQueue: vi.fn().mockReturnValue([]),
-  saveProgressQueue: vi.fn(),
   loadBookRate: vi.fn().mockReturnValue(null),
   saveBookRate: vi.fn(),
 }))

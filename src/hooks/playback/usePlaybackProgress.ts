@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { QueryClient } from '@tanstack/react-query'
 
-import { enqueueProgress, loadProgressQueue, savePlaybackState, saveProgressQueue } from '../../lib/appStorage'
+import { acknowledgeProgress, enqueueProgress, loadProgressQueue, savePlaybackState } from '../../lib/appStorage'
 import type { PersistedPlaybackState, ProgressPayload } from '../../lib/types'
 import { clamp } from '../../lib/utils'
 import type { AudiobookshelfClient } from '../../lib/api'
@@ -35,30 +35,55 @@ export function usePlaybackProgress({
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const invalidateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastCommitRef = useRef(0)
+  const drainingRef = useRef<Promise<void> | null>(null)
+  const drainRequestedRef = useRef(false)
 
   useEffect(() => {
     return () => {
+      if (progressTimerRef.current) clearTimeout(progressTimerRef.current)
       if (invalidateTimerRef.current) clearTimeout(invalidateTimerRef.current)
     }
   }, [])
 
-  const drainProgressQueue = useCallback(async () => {
-    const queue = loadProgressQueue()
-    if (queue.length === 0) {
-      return
-    }
+  const drainProgressQueue = useCallback(() => {
+    if (!sessionRef.current) return Promise.resolve()
+    drainRequestedRef.current = true
+    if (drainingRef.current) return drainingRef.current
 
-    const remaining = []
-    for (const entry of queue) {
-      try {
-        await client.updateProgress(entry.itemId, entry.payload as unknown as ProgressPayload)
-      } catch {
-        remaining.push(entry)
+    const session = sessionRef.current.token
+    const drain = async () => {
+      while (drainRequestedRef.current && sessionRef.current?.token === session) {
+        drainRequestedRef.current = false
+        for (const entry of loadProgressQueue()) {
+          if (sessionRef.current?.token !== session) return
+          const latest = loadProgressQueue().find((queued) => queued.itemId === entry.itemId)
+          if (JSON.stringify(latest) !== JSON.stringify(entry)) continue
+          const payload = entry.payload as unknown as ProgressPayload
+          try {
+            await client.updateProgress(entry.itemId, payload)
+          } catch {
+            continue
+          }
+          if (!acknowledgeProgress(entry)) continue
+          queryClient.setQueryData(['item', entry.itemId], (old: unknown) => {
+            if (!old || typeof old !== 'object') return old
+            return { ...old, currentTime: payload.currentTime, progress: payload.progress }
+          })
+          if (payload.isFinished) {
+            if (invalidateTimerRef.current) clearTimeout(invalidateTimerRef.current)
+            invalidateTimerRef.current = setTimeout(() => {
+              invalidateTimerRef.current = null
+              void queryClient.invalidateQueries({ queryKey: ['personalized'] })
+            }, 600)
+          }
+        }
       }
     }
-
-    saveProgressQueue(remaining)
-  }, [client])
+    drainingRef.current = Promise.resolve().then(drain).finally(() => {
+      drainingRef.current = null
+    })
+    return drainingRef.current
+  }, [client, queryClient, sessionRef])
 
   const commitProgressNow = useCallback(async (isFinished = false) => {
     const currentPlayback = activePlaybackRef.current
@@ -67,12 +92,7 @@ export function usePlaybackProgress({
     const currentPlaybackTime = playbackTimeRef.current
     const currentPlaybackRate = playbackRateRef.current
 
-    if (!currentPlayback || !currentSession) {
-      return
-    }
-
-    // Skip syncs for the first 10s — avoids polluting server with session-start noise
-    if (!isFinished && currentPlaybackTime < 10) {
+    if (!currentPlayback) {
       return
     }
 
@@ -100,38 +120,16 @@ export function usePlaybackProgress({
       return next
     })
 
-    try {
-      await client.updateProgress(currentPlayback.item.id, payload)
-      queryClient.setQueryData(['item', currentPlayback.item.id], (old: unknown) => {
-        if (!old || typeof old !== 'object') {
-          return old
-        }
-        return {
-          ...(old as Record<string, unknown>),
-          currentTime: payload.currentTime,
-          progress: payload.progress,
-        }
-      })
-      if (isFinished) {
-        if (invalidateTimerRef.current) clearTimeout(invalidateTimerRef.current)
-        invalidateTimerRef.current = setTimeout(() => {
-          invalidateTimerRef.current = null
-          void queryClient.invalidateQueries({ queryKey: ['personalized'] })
-        }, 600)
-      }
-      void drainProgressQueue()
-    } catch (error) {
-      enqueueProgress(currentPlayback.item.id, payload as unknown as Record<string, unknown>)
-      console.error(error)
-    }
+    // Save early positions locally while keeping short starts out of server history.
+    if (!currentSession || (!isFinished && currentPlaybackTime < 10)) return
+    enqueueProgress(currentPlayback.item.id, { ...payload })
+    await drainProgressQueue()
   }, [
     activePlaybackRef,
-    client,
     drainProgressQueue,
     playbackRateRef,
     playbackStateRef,
     playbackTimeRef,
-    queryClient,
     sessionRef,
     setPlaybackState,
   ])

@@ -68,8 +68,16 @@ export function loadProgressQueue(): QueuedProgress[] {
   return readJson<QueuedProgress[]>(STORAGE_KEYS.progressQueue) ?? []
 }
 
-export function saveProgressQueue(queue: QueuedProgress[]) {
+function saveProgressQueue(queue: QueuedProgress[]) {
   writeJson(STORAGE_KEYS.progressQueue, queue.length > 0 ? queue : null)
+}
+
+export function acknowledgeProgress(sent: QueuedProgress) {
+  const queue = loadProgressQueue()
+  const current = queue.find((entry) => entry.itemId === sent.itemId)
+  if (!current || JSON.stringify(current) !== JSON.stringify(sent)) return false
+  saveProgressQueue(queue.filter((entry) => entry.itemId !== sent.itemId))
+  return true
 }
 
 export function enqueueProgress(itemId: string, payload: Record<string, unknown>) {
