@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,12 @@ import { ToastContext } from '../contexts/ToastContext'
 import type { AudiobookshelfClient } from '../lib/api'
 import type { BookItem, PlaybackSession } from '../lib/types'
 import type { ActivePlayback } from '../hooks/usePlayback'
+import { getOfflineBookSummary } from '../lib/offlineMedia'
+
+vi.mock('../lib/offlineMedia', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/offlineMedia')>(),
+  getOfflineBookSummary: vi.fn(),
+}))
 
 const audioTracks = [
   { index: 0, title: 'Track 1', duration: 120, startOffset: 0, mimeType: 'audio/mpeg', contentUrl: '/stream/1.mp3' },
@@ -65,11 +71,12 @@ function renderPlayerPage({
 }: {
   isPlaying?: boolean
   playbackTime?: number
-  activePlaybackValue?: ActivePlayback
+  activePlaybackValue?: ActivePlayback | null
   appOverrides?: Partial<AppContextValue>
 } = {}) {
   const queryClient = new QueryClient()
   const client = {
+    getItem: vi.fn(),
     coverUrl: vi.fn().mockReturnValue('/cover.jpg'),
     getBookmarks: vi.fn().mockResolvedValue([]),
     createBookmark: vi.fn().mockResolvedValue(undefined),
@@ -130,8 +137,38 @@ function renderPlayerPage({
     </QueryClientProvider>,
   )
 
-  return { client, playerContextValue, showToast }
+  return { client, playerContextValue, showToast, appContextValue }
 }
+
+describe('PlayerPage offline resume', () => {
+  afterEach(cleanup)
+
+  it.each([true, false])('uses local details and checks completeness (%s)', async (complete) => {
+    const startBook = vi.fn().mockResolvedValue(undefined)
+    vi.mocked(getOfflineBookSummary).mockResolvedValue({
+      itemId: item.id, title: item.title, author: item.author, coverPath: null,
+      status: 'downloaded', totalBytes: 2, totalTracks: 2, updatedAt: 0,
+      tracks: (complete ? audioTracks : audioTracks.slice(1)).map((track) => ({
+        trackIndex: track.index, title: track.title, duration: track.duration, mimeType: track.mimeType,
+      })),
+    })
+    const { client } = renderPlayerPage({
+      activePlaybackValue: null,
+      appOverrides: {
+        isOnline: false, startBook,
+        playbackState: { itemId: item.id, sessionId: 'saved', currentTime: 123, duration: 300, rate: 1, updatedAt: 0 },
+      },
+    })
+    if (complete) {
+      await waitFor(() => expect(startBook).toHaveBeenCalledWith(expect.objectContaining({ id: item.id }), 123))
+    } else {
+      expect(await screen.findByText('This book is partially downloaded')).toBeInTheDocument()
+      expect(screen.getByText('Track 2')).toBeInTheDocument()
+      expect(startBook).not.toHaveBeenCalled()
+    }
+    expect(client.getItem).not.toHaveBeenCalled()
+  })
+})
 
 describe('PlayerPage sleep timer', () => {
   beforeEach(() => {

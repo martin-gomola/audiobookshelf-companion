@@ -9,7 +9,7 @@ import { usePlayerContext, usePlayerTime } from '../contexts/PlayerContext'
 import { useToast } from '../contexts/ToastContext'
 import { useRemainingTimeMode, useSkipSeconds } from '../hooks/usePlaybackPrefs'
 import { useSleepTimer } from '../hooks/useSleepTimer'
-import { cachePlayedTrack } from '../lib/offlineMedia'
+import { bookItemFromOffline, cachePlayedTrack, getOfflineBookSummary } from '../lib/offlineMedia'
 import { deleteBookmark as deleteLocalBookmark, loadBookmarks, upsertBookmark } from '../lib/appStorage'
 import type { Bookmark } from '../lib/types'
 import { clamp, formatDuration, formatProgress } from '../lib/utils'
@@ -687,7 +687,7 @@ function PlayerPage() {
 // /player) and resume from it. Otherwise we show the empty-state card.
 function PlayerResumeGate() {
   const client = useClient()
-  const { playbackState, startBook } = useAppContext()
+  const { playbackState, startBook, isOnline } = useAppContext()
   const attemptedForItemRef = useRef<string | null>(null)
   const [resumeError, setResumeError] = useState<string | null>(null)
   const [isResuming, setIsResuming] = useState(false)
@@ -696,30 +696,41 @@ function PlayerResumeGate() {
   const savedTime = playbackState?.currentTime ?? 0
 
   const itemQuery = useQuery({
-    queryKey: ['item', savedItemId],
-    queryFn: () => client.getItem(savedItemId as string),
-    enabled: Boolean(savedItemId) && client.hasSession(),
-    staleTime: 5 * 60 * 1000,
-    retry: 1,
+    queryKey: ['resume-item', savedItemId, isOnline],
+    queryFn: async () => {
+      const itemId = savedItemId!
+      if (isOnline) {
+        try {
+          return { item: await client.getItem(itemId) }
+        } catch {
+          // The device can have a connection while Audiobookshelf is unreachable.
+        }
+      }
+      const book = await getOfflineBookSummary(itemId)
+      if (book?.tracks.length) {
+        const item = bookItemFromOffline(book)
+        const complete = book.totalTracks === book.tracks.length
+          && Math.abs(item.duration - (playbackState?.duration ?? 0)) < 1
+        return { item, partial: !complete }
+      }
+      throw new Error('The last book is not available on this device. Connect to Audiobookshelf to resume.')
+    },
+    enabled: Boolean(savedItemId),
+    networkMode: 'always',
+    retry: false,
   })
 
   const attemptResume = useCallback(async () => {
-    if (!savedItemId || !itemQuery.data) {
-      return
-    }
-    if (itemQuery.data.audioTracks.length === 0) {
-      setResumeError('This book has no audio tracks to resume.')
+    if (!savedItemId || !itemQuery.data || itemQuery.data.partial) {
       return
     }
     setResumeError(null)
     setIsResuming(true)
     try {
-      await startBook(itemQuery.data, savedTime)
+      await startBook(itemQuery.data.item, savedTime)
     } catch (error) {
       console.error('Failed to resume playback', error)
       setResumeError(error instanceof Error ? error.message : 'Failed to resume playback.')
-      // Allow the user to retry by clearing the guard.
-      attemptedForItemRef.current = null
     } finally {
       setIsResuming(false)
     }
@@ -752,7 +763,7 @@ function PlayerResumeGate() {
       <main className="screen">
         <section className="card">
           <h1>Couldn't load last book</h1>
-          <p className="muted">We couldn't fetch the book details. Check your connection and try again.</p>
+          <p className="muted">{itemQuery.error.message}</p>
           <button
             className="primary-button"
             onClick={() => void itemQuery.refetch()}
@@ -760,6 +771,19 @@ function PlayerResumeGate() {
           >
             Retry
           </button>
+        </section>
+      </main>
+    )
+  }
+
+  if (itemQuery.data?.partial) {
+    return (
+      <main className="screen">
+        <section className="card">
+          <h1>This book is partially downloaded</h1>
+          <p className="muted">We can't match your saved position to the downloaded tracks. Connect to Audiobookshelf to resume there.</p>
+          <ul>{itemQuery.data.item.audioTracks.map((track) => <li key={track.index}>{track.title}</li>)}</ul>
+          <Link to={`/book/${savedItemId}`}>Open book</Link>
         </section>
       </main>
     )
@@ -787,7 +811,7 @@ function PlayerResumeGate() {
     <main className="screen">
       <section className="card">
         <h1>{isResuming || itemQuery.isPending ? 'Resuming…' : 'Opening last session…'}</h1>
-        <p className="muted">Reopening {itemQuery.data?.title ?? 'your last book'}.</p>
+        <p className="muted">Reopening {itemQuery.data?.item.title ?? 'your last book'}.</p>
       </section>
     </main>
   )
