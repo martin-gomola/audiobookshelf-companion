@@ -1,4 +1,4 @@
-# beskar-shelf tools
+# Audiobookshelf Companion tools
 
 Python package that powers the audiobookshelf-oriented tooling in this repo:
 

@@ -25,7 +25,7 @@ export function SetupPage() {
             aria-hidden="true"
           />
           <div>
-            <h1>Beskar Shelf</h1>
+            <h1>Audiobookshelf Companion</h1>
             <p className="muted welcome-subline">Your audiobooks, anywhere.</p>
           </div>
         </div>

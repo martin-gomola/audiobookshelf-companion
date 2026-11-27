@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "beskar-tools"
 version = "0.1.0"
-description = "Audiobookshelf utilities for beskar-shelf."
+description = "Audiobookshelf utilities for Audiobookshelf Companion."
 requires-python = ">=3.11"
 readme = "README.md"
 dependencies = [

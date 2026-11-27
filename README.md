@@ -1,6 +1,6 @@
-# beskar-shelf
+# Audiobookshelf Companion
 
-A PWA forged from pure beskar for your [Audiobookshelf](https://github.com/advplyr/audiobookshelf) armory. Focused on audiobook library management — play, read, sync progress, and stash offline. This is the Way.
+An unofficial PWA companion for [Audiobookshelf](https://github.com/advplyr/audiobookshelf). Browse your library, play audiobooks, read EPUB/PDF books, sync progress, and download books for offline use.
 
 > **Live demo:** [beskar-shelf.onrender.com](https://beskar-shelf.onrender.com)
 > The demo runs on Render's free tier, so the first visit after a period of inactivity may take ~1 minute while the service wakes up.
@@ -34,7 +34,7 @@ A PWA forged from pure beskar for your [Audiobookshelf](https://github.com/advpl
 ## Layout
 
 ```text
-beskar-shelf/
+audiobookshelf-companion/
 ├── src/                     # React + TypeScript source
 ├── public/                  # Icons, favicon
 ├── index.html
@@ -118,7 +118,7 @@ make check      # all app, PWA, and Compose checks
 
 ## Deploy
 
-This repo now owns the Beskar Shelf app only. Manage the Audiobookshelf
+This repo now owns the Audiobookshelf Companion app only. Manage the Audiobookshelf
 server itself in your infrastructure repo, then point the app at it
 through `ABS_UPSTREAM`.
 

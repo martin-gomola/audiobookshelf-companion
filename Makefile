@@ -3,7 +3,7 @@ DATA_EXTRACTION_REPO ?= ../data-extraction
 DATA_EXTRACTION_PY := $(DATA_EXTRACTION_REPO)/.venv/bin/python
 DATA_EXTRACTION_LINKS ?= $(DATA_EXTRACTION_REPO)/inputs/book-yt-links.txt
 help:
-	@echo "beskar-shelf commands"
+	@echo "audiobookshelf-companion commands"
 	@echo ""
 	@echo "  Development:"
 	@echo "  make setup            Create the app .env when missing"
@@ -18,7 +18,7 @@ help:
 	@echo "  make check            Run lint, tests, build, PWA contract, and Compose validation"
 	@echo ""
 	@echo "  Deploy:"
-	@echo "  make deploy           Build and run the Beskar Shelf app container"
+	@echo "  make deploy           Build and run the Audiobookshelf Companion app container"
 	@echo "  make deploy-down      Stop and remove the deployed app container"
 	@echo "  make deploy-logs      Tail logs from the deployed app container"
 	@echo ""
@@ -59,7 +59,7 @@ down:
 		fi
 
 kill: down deploy-down
-	@echo "Local beskar-shelf processes cleaned up."
+	@echo "Local Audiobookshelf Companion processes cleaned up."
 
 build:
 	@npm run build
@@ -169,7 +169,7 @@ deploy:
 		echo "Deployed:" && \
 		echo "  Container:       $${container_name:-beskar-shelf-pwa}" && \
 		echo "  Image:           $${image_name:-beskar-shelf}" && \
-		echo "  Beskar Shelf:    http://localhost:$${app_port:-4173}" && \
+		echo "  Audiobookshelf Companion: http://localhost:$${app_port:-4173}" && \
 		echo "  ABS upstream:    $${abs_upstream:-http://host.docker.internal:13378}"
 
 deploy-down:

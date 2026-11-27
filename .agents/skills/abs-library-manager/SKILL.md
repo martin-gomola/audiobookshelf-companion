@@ -17,7 +17,7 @@ description: >-
 - [Workflow](#workflow)
 - [Gotchas](#gotchas)
 
-Repo-local guidance for managing Audiobookshelf metadata from `beskar-shelf`.
+Repo-local guidance for managing Audiobookshelf metadata from Audiobookshelf Companion.
 
 ## Source Of Truth
 

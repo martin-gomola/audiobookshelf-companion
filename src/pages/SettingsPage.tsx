@@ -336,7 +336,7 @@ function SettingsPage() {
         </div>
       </section>
 
-      <p className="settings-footer">Beskar Shelf v{APP_VERSION}</p>
+      <p className="settings-footer">Audiobookshelf Companion v{APP_VERSION}</p>
     </main>
   )
 }

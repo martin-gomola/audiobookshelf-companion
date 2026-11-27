@@ -62,7 +62,7 @@ def _real_pdf(path: Path) -> bool:
     doc = fitz.open()
     try:
         page = doc.new_page()  # default A4
-        page.insert_text((72, 72), "Beskar Shelf optimize-pdf test fixture.")
+        page.insert_text((72, 72), "Audiobookshelf Companion optimize-pdf test fixture.")
         doc.save(path, garbage=0, deflate=False)
     finally:
         doc.close()

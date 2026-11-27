@@ -1,7 +1,7 @@
 {
-  "name": "Beskar Shelf",
-  "short_name": "Beskar",
-  "description": "Mobile-first Audiobookshelf playback PWA.",
+  "name": "Audiobookshelf Companion",
+  "short_name": "ABS Companion",
+  "description": "Unofficial mobile-first companion PWA for Audiobookshelf.",
   "id": "/",
   "scope": "/",
   "theme_color": "#f3ede3",

@@ -405,7 +405,7 @@ export class AudiobookshelfClient extends AudiobookshelfClientBase implements Au
         body: JSON.stringify({
           deviceInfo: {
             deviceId: 'beskar-pwa',
-            clientName: 'Beskar Shelf',
+            clientName: 'Audiobookshelf Companion',
             clientVersion: '0.1.0',
             manufacturer: 'Web',
             model: navigator.userAgent,

@@ -75,7 +75,7 @@ export function Shell() {
       stats: 'Listening stats',
       login: 'Sign in',
     }[section]
-    document.title = routeTitle ? `${routeTitle} · Beskar Shelf` : 'Beskar Shelf'
+    document.title = routeTitle ? `${routeTitle} · Audiobookshelf Companion` : 'Audiobookshelf Companion'
   }, [isPlaying, location.pathname])
 
   async function refreshApp() {

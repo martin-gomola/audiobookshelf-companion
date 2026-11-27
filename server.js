@@ -151,7 +151,7 @@ app.use((req, res, next) => {
 })
 
 app.listen(port, '0.0.0.0', () => {
-  console.log(`Beskar Shelf listening on :${port}`)
+  console.log(`Audiobookshelf Companion listening on :${port}`)
   if (absUpstream) console.log(`Static proxy /abs/* → ${absUpstream}`)
   console.log('Dynamic proxy /proxy/* enabled')
 })

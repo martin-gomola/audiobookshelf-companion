@@ -1,4 +1,4 @@
-# Beskar Shelf Design System
+# Audiobookshelf Companion Design System
 
 > iOS-inspired glass morphism with a clean, content-first approach.
 > Translucent surfaces, soft depth, and green accents — covers are the hero, UI disappears.

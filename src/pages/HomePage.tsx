@@ -98,7 +98,7 @@ export function HomePage() {
           <div className="brand-lockup brand-lockup-compact home-brand">
             <img className="brand-mark brand-mark-small" src="/icon-192.png" alt="" aria-hidden="true" />
             <div>
-              <p className="eyebrow">Beskar Shelf</p>
+              <p className="eyebrow">Audiobookshelf Companion</p>
               <h1>Discovery</h1>
             </div>
           </div>

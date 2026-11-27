@@ -9,7 +9,7 @@ description: >-
 
 # ABS Cover Generator
 
-Repo-local guidance for creating better book covers that fit the Beskar Shelf
+Repo-local guidance for creating better book covers that fit the Audiobookshelf Companion
 UI and Audiobookshelf well.
 
 ## Goal

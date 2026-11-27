@@ -1,12 +1,12 @@
 # Reusable PWA Offline Media Library Plan
 
 - Status: Proposed
-- Scope: repository-local workspace package, reusable by Beskar Shelf and another PWA
+- Scope: repository-local workspace package, reusable by Audiobookshelf Companion and another PWA
 - Proposed package: `@mgomola/pwa-offline-media`
 
 ## Decision
 
-Extract Beskar Shelf's generic download, cancellation, durable transfer state,
+Extract Audiobookshelf Companion's generic download, cancellation, durable transfer state,
 IndexedDB binary storage, and small namespaced key-value behavior into a
 framework-agnostic package under `packages/pwa-offline-media/`.
 
@@ -43,7 +43,7 @@ Ranked quality attributes:
    never silently discarded.
 3. **Correct cancellation:** stop terminates network work, reaches a stable
    state, and keeps verified progress.
-4. **Portability:** no dependency on Audiobookshelf, React, the Beskar router,
+4. **Portability:** no dependency on Audiobookshelf, React, the Companion router,
    or one service-worker implementation.
 5. **Schema evolution:** upgrades are versioned, testable, and do not require a
    flag-day copy of the complete media library.
@@ -93,7 +93,7 @@ runtime service.
 - optional React bindings in a separate entry point;
 - deterministic test adapters and failure injection.
 
-### Beskar Shelf owns
+### Audiobookshelf Companion owns
 
 - mapping `BookItem`, playback sessions and ABS tracks to generic assets;
 - obtaining fresh authenticated URLs or request headers;
@@ -153,7 +153,7 @@ packages/pwa-offline-media/
 Dependency direction:
 
 ```text
-Beskar / another PWA
+Audiobookshelf Companion / another PWA
         │ maps domain objects and supplies requests
         ▼
 public client API ──► state machine ──► network port
@@ -163,7 +163,7 @@ public client API ──► state machine ──► network port
                               IndexedDB / memory adapter
 
 React binding ──► public client API
-Audiobookshelf client ──► Beskar adapter only
+Audiobookshelf client ──► Companion adapter only
 ```
 
 Core code must compile and run without React, Audiobookshelf types, browser
@@ -315,7 +315,7 @@ resume pointers. Requirements:
 5. Release its response chunks and retain metadata only.
 6. Move to the next queued asset.
 
-This preserves Beskar 0.5.1 behavior while moving ownership behind package
+This preserves Audiobookshelf Companion 0.5.1 behavior while moving ownership behind package
 ports.
 
 ### Phase-two resumable mode
@@ -359,7 +359,7 @@ const snapshot = useOfflineAsset(client, assetId)
 const downloads = useOfflineGroup(client, bookId)
 ```
 
-Beskar adds an adapter that:
+Audiobookshelf Companion adds an adapter that:
 
 - maps one ABS track to one `OfflineAsset`;
 - sets `groupId` to the library item ID;
@@ -386,21 +386,21 @@ Avoid a flag-day rewrite.
 - add npm workspaces and `packages/pwa-offline-media`;
 - move pure types, state transitions and errors first;
 - add in-memory adapters and deterministic tests;
-- introduce a Beskar-owned façade matching current `downloadBook`, storage and
+- introduce a Companion-owned façade matching current `downloadBook`, storage and
   hook call sites;
 - do not change the persisted schema or UI in this phase.
 
-Exit criterion: Beskar behavior and persisted-data compatibility are unchanged
+Exit criterion: Audiobookshelf Companion behavior and persisted-data compatibility are unchanged
 while core state tests run without React or IndexedDB.
 
 ### Phase 2 — IndexedDB adapter
 
 - move schema and transactions behind `OfflineStorage`;
-- configure Beskar to use its existing database name and store names;
+- configure Audiobookshelf Companion to use its existing database name and store names;
 - dual-read legacy metadata that lacks byte-size fields;
 - write the new manifest format only after successful reads;
 - migrate records lazily per asset instead of copying the whole library;
-- keep a feature switch that can route Beskar back to the compatibility façade.
+- keep a feature switch that can route Audiobookshelf Companion back to the compatibility façade.
 
 Exit criterion: existing offline downloads remain visible and playable; new
 downloads use package storage; rollback does not delete or rewrite media.
@@ -435,7 +435,7 @@ For another repository, choose one of:
 3. use a local `file:` dependency only for development on the same machine.
 
 Do not depend on an unpublished subdirectory through an ambiguous Git URL.
-Keep the package version independent from the Beskar application version once
+Keep the package version independent from the Audiobookshelf Companion application version once
 the second consumer exists.
 
 ## Security and privacy
@@ -481,12 +481,12 @@ The package emits events; consumers decide whether and where to record them.
 | Deletion | Key/cursor deletion test proves binary values are not read first |
 | LocalStorage safety | Namespace, decoding, version migration and size-limit tests |
 | React independence | Core package tests run without React or DOM |
-| Cross-app reuse | Same contract suite passes in Beskar and the second PWA |
+| Cross-app reuse | Same contract suite passes in Audiobookshelf Companion and the second PWA |
 | iOS delivery | Physical-iPhone foreground download, stop, crash/reopen and playback checks |
 
 ## Rollout and rollback
 
-- retain current Beskar modules behind the compatibility façade until phase-two
+- retain current Companion modules behind the compatibility façade until phase-two
   readback and physical-device checks pass;
 - gate new chunk storage by capability/configuration;
 - never downgrade or delete existing stores during rollout;
@@ -517,7 +517,7 @@ The first implementation task should create only:
 2. pure transfer state machine;
 3. in-memory storage/network test adapters;
 4. characterization tests copied from current cancellation and recovery cases;
-5. a Beskar façade that still delegates to the current implementation.
+5. an Audiobookshelf Companion façade that still delegates to the current implementation.
 
 This slice is successful when no production code path or persisted record has
 changed, but the reusable contracts compile and their state-machine tests pass.
