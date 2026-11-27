@@ -9,11 +9,11 @@ import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 
 import type { AudiobookshelfClient } from '../lib/api'
-import { getOfflineBook } from '../lib/offlineMedia'
+import { getOfflineBookSummary, readOfflineTrack } from '../lib/offlineMedia'
 import { loadBookRate, saveBookRate, savePlaybackState } from '../lib/appStorage'
-import type { BookItem, PersistedPlaybackState, PlaybackSession } from '../lib/types'
+import type { BookItem, PersistedPlaybackState } from '../lib/types'
 import { clamp } from '../lib/utils'
-import { buildOfflineSession, enableBackgroundAudio, hasCompleteOfflineTracks, playbackFailureMessage, PLAYBACK_START_TIMEOUT_MS, revokePlaybackSources, totalTimeFromTrack, trackForTime, type ActivePlayback } from './playback/shared'
+import { buildOfflineSession, enableBackgroundAudio, hasCompleteOfflineTracks, playbackFailureMessage, PLAYBACK_START_TIMEOUT_MS, totalTimeFromTrack, trackForTime, withPlaybackTrack, type ActivePlayback } from './playback/shared'
 import { usePlaybackEffects } from './playback/usePlaybackEffects'
 import { usePlaybackProgress } from './playback/usePlaybackProgress'
 import { useSkipSeconds } from './usePlaybackPrefs'
@@ -43,6 +43,7 @@ export function usePlayback(
   const queryClient = useQueryClient()
   const playbackRateRef = useRef(playbackRate)
   const pendingTrackLoadRef = useRef<(() => void) | null>(null)
+  const startRequestRef = useRef(0)
   const playbackStartTimerRef = useRef<number | null>(null)
   const playAttemptRef = useRef(0)
   const reportPlaybackFailure = useCallback((error: unknown, audio: HTMLAudioElement) => {
@@ -90,6 +91,11 @@ export function usePlayback(
     }
   }, [clearPlaybackStartTimer])
 
+  useEffect(() => () => {
+    startRequestRef.current += 1
+    pendingTrackLoadRef.current?.()
+  }, [])
+
   useEffect(() => {
     activePlaybackRef.current = activePlayback
     sessionRef.current = session
@@ -97,22 +103,6 @@ export function usePlayback(
     playbackTimeRef.current = playbackTime
     playbackRateRef.current = playbackRate
   }, [activePlayback, playbackRate, playbackState, playbackTime, session])
-
-  const createSourcesForItem = useCallback((sessionValue: PlaybackSession, offline: Awaited<ReturnType<typeof getOfflineBook>>) => {
-    if (offline?.status === 'downloaded') {
-      return sessionValue.audioTracks.map((track) => {
-        const stored = offline.tracks.find((savedTrack) => savedTrack.trackIndex === track.index)
-        if (!stored) {
-          return client.streamUrl(track.contentUrl)
-        }
-        if (!stored.blob) {
-          return client.streamUrl(track.contentUrl)
-        }
-        return URL.createObjectURL(stored.blob)
-      })
-    }
-    return sessionValue.audioTracks.map((track) => client.streamUrl(track.contentUrl))
-  }, [client])
 
   const { drainProgressQueue, scheduleProgressCommit, flushProgress } = usePlaybackProgress({
     isSeekingRef,
@@ -139,69 +129,83 @@ export function usePlayback(
     audio.pause()
   }, [playAudio])
 
-  const seekTo = useCallback((seconds: number) => {
+  const moveToTrack = useCallback((nextTrackIndex: number, nextTime: number, forcePlay = false) => {
     const ap = activePlaybackRef.current
     const audio = audioRef.current
-    if (!ap || !audio) {
-      return
-    }
-    const clamped = clamp(seconds, 0, ap.duration)
-    const nextTrackIndex = trackForTime(ap.session.audioTracks, clamped)
-    const track = ap.session.audioTracks[nextTrackIndex]
-    const nextSource = ap.sources[nextTrackIndex]
-    const nextTime = clamped - track.startOffset
-    const wasPlaying = !audio.paused
-    const isChangingTrack = nextTrackIndex !== ap.trackIndex
+    const track = ap?.session.audioTracks[nextTrackIndex]
+    if (!ap || !audio || !track) return
 
     pendingTrackLoadRef.current?.()
-    playbackTimeRef.current = clamped
-    setPlaybackTime(clamped)
-
-    if (!isChangingTrack) {
+    const shouldPlay = forcePlay || !audio.paused
+    const updateTime = () => {
+      const time = track.startOffset + nextTime
+      playbackTimeRef.current = time
+      setPlaybackTime(time)
       audio.currentTime = nextTime
-      return
     }
-
-    // Cross-track seek: assigning a new src resets the element to readyState 0,
-    // so currentTime/play must wait until media data is available. Avoid
-    // assigning currentTime inside loadedmetadata: WebKit can then disable
-    // future seeking on the element in an installed iOS PWA. We also defer the
-    // setActivePlayback() call until after the source is wired up — calling it
-    // first would re-run the main playback effect which unconditionally calls
-    // audio.play(), producing a spurious play() on a still-loading element.
-    if (sourcesMatch(audio.src, nextSource)) {
-      setActivePlayback({ ...ap, trackIndex: nextTrackIndex })
-      audio.currentTime = nextTime
-      if (wasPlaying) {
+    const resume = () => {
+      if (shouldPlay) {
         enableBackgroundAudio()
         void playAudio(audio)
       }
-      return
     }
-
-    const onLoaded = () => {
-      if (pendingTrackLoadRef.current !== cancel) {
+    let temporarySource: string | undefined
+    let onLoaded: (() => void) | undefined
+    const cancel = () => {
+      if (onLoaded) audio.removeEventListener('loadeddata', onLoaded)
+      audio.removeEventListener('error', cancel)
+      if (temporarySource) URL.revokeObjectURL(temporarySource)
+      if (pendingTrackLoadRef.current === cancel) pendingTrackLoadRef.current = null
+    }
+    const switchSource = (source: string) => {
+      if (!source) {
+        cancel()
+        notifyPlaybackFailure?.('This audio track is unavailable on this device.')
         return
       }
-      pendingTrackLoadRef.current = null
-      audio.currentTime = nextTime
-      setActivePlayback({ ...ap, trackIndex: nextTrackIndex })
-      if (wasPlaying) {
-        enableBackgroundAudio()
-        void playAudio(audio)
+      const applyPosition = () => {
+        temporarySource = undefined
+        cancel()
+        updateTime()
+        if (nextTrackIndex !== ap.trackIndex) {
+          setActivePlayback(withPlaybackTrack(ap, nextTrackIndex, source))
+        }
+        resume()
       }
+      if (sourcesMatch(audio.src, source)) return applyPosition()
+      // Assigning currentTime inside loadedmetadata can break subsequent seeks in WebKit.
+      onLoaded = applyPosition
+      audio.addEventListener('loadeddata', onLoaded, { once: true })
+      audio.addEventListener('error', cancel, { once: true })
+      audio.src = source
+      audio.load()
     }
-    const cancel = () => {
-      audio.removeEventListener('loadeddata', onLoaded)
-      if (pendingTrackLoadRef.current === cancel) {
-        pendingTrackLoadRef.current = null
-      }
-    }
+
     pendingTrackLoadRef.current = cancel
-    audio.addEventListener('loadeddata', onLoaded, { once: true })
-    audio.src = nextSource
-    audio.load()
-  }, [playAudio])
+    const existing = ap.sources[nextTrackIndex]
+    if (nextTrackIndex === ap.trackIndex && existing && sourcesMatch(audio.src, existing)) {
+      cancel()
+      updateTime()
+      if (forcePlay) resume()
+      return
+    }
+    const fallback = existing || (track.contentUrl ? client.streamUrl(track.contentUrl) : '')
+    if (!ap.readTrack) return switchSource(fallback)
+    void ap.readTrack(nextTrackIndex).catch(() => undefined).then((blob) => {
+      if (pendingTrackLoadRef.current !== cancel) return
+      temporarySource = blob ? URL.createObjectURL(blob) : undefined
+      switchSource(temporarySource ?? fallback)
+    })
+  }, [client, notifyPlaybackFailure, playAudio])
+
+  const seekTo = useCallback((seconds: number) => {
+    const ap = activePlaybackRef.current
+    if (!ap) return
+    const clamped = clamp(seconds, 0, ap.duration)
+    const index = trackForTime(ap.session.audioTracks, clamped)
+    const track = ap.session.audioTracks[index]
+    if (track) moveToTrack(index, clamped - track.startOffset)
+  }, [moveToTrack])
 
   const seekBy = useCallback((delta: number) => {
     const ap = activePlaybackRef.current
@@ -217,46 +221,8 @@ export function usePlayback(
   // identities across renders. They sit above usePlaybackEffects so they
   // can be passed in as stable callbacks rather than fresh arrow wrappers.
   const jumpToTrack = useCallback((index: number) => {
-    const ap = activePlaybackRef.current
-    const audio = audioRef.current
-    if (!ap || !audio) {
-      return
-    }
-    const track = ap.session.audioTracks[index]
-    if (!track) {
-      return
-    }
-    pendingTrackLoadRef.current?.()
-    const next = { ...ap, trackIndex: index }
-    if (sourcesMatch(audio.src, ap.sources[index])) {
-      setActivePlayback(next)
-      audio.currentTime = 0
-      enableBackgroundAudio()
-      void playAudio(audio)
-      return
-    }
-
-    const onLoaded = () => {
-      if (pendingTrackLoadRef.current !== cancel) {
-        return
-      }
-      pendingTrackLoadRef.current = null
-      audio.currentTime = 0
-      setActivePlayback(next)
-      enableBackgroundAudio()
-      void playAudio(audio)
-    }
-    const cancel = () => {
-      audio.removeEventListener('loadeddata', onLoaded)
-      if (pendingTrackLoadRef.current === cancel) {
-        pendingTrackLoadRef.current = null
-      }
-    }
-    pendingTrackLoadRef.current = cancel
-    audio.addEventListener('loadeddata', onLoaded, { once: true })
-    audio.src = ap.sources[index]
-    audio.load()
-  }, [playAudio])
+    moveToTrack(index, 0, true)
+  }, [moveToTrack])
 
   const jumpToPreviousTrack = useCallback(() => {
     const ap = activePlaybackRef.current
@@ -302,8 +268,9 @@ export function usePlayback(
   })
 
   const startBook = useCallback(async (item: BookItem, startTime?: number) => {
+    const request = ++startRequestRef.current
     pendingTrackLoadRef.current?.()
-    const offline = await getOfflineBook(item.id)
+    const offline = await getOfflineBookSummary(item.id)
     let playbackSession
     if (offline && hasCompleteOfflineTracks(item, offline)) {
       playbackSession = buildOfflineSession(item, offline)
@@ -313,28 +280,37 @@ export function usePlayback(
     if (playbackSession.audioTracks.length === 0) {
       throw new Error('Audiobookshelf returned no playable audio tracks for this book.')
     }
-    const sources = createSourcesForItem(playbackSession, offline)
     const hasSavedPosition = playbackState?.itemId === item.id && playbackState.currentTime > 0
-    const initialTime = startTime != null
+    const initialTime = clamp(startTime != null
       ? startTime
       : hasSavedPosition
         ? playbackState.currentTime
-        : item.currentTime
+        : item.currentTime, 0, playbackSession.duration)
     const initialTrackIndex = trackForTime(playbackSession.audioTracks, initialTime)
+    const tracks = playbackSession.audioTracks
+    const downloaded = new Set(offline?.tracks.map((track) => track.trackIndex))
+    const readTrack = downloaded.size
+      ? (index: number) => downloaded.has(tracks[index]?.index)
+        ? readOfflineTrack(item.id, tracks[index].index)
+        : Promise.resolve(undefined)
+      : undefined
+    const blob = await readTrack?.(initialTrackIndex).catch(() => undefined)
+    if (request !== startRequestRef.current) return
+    const sources = tracks.map((track) => track.contentUrl ? client.streamUrl(track.contentUrl) : '')
+    if (blob) sources[initialTrackIndex] = URL.createObjectURL(blob)
+    if (!sources[initialTrackIndex]) throw new Error('The saved audio track is unavailable on this device.')
     const nextPlayback: ActivePlayback = {
       item,
       session: playbackSession,
       sources,
+      readTrack,
       trackIndex: initialTrackIndex,
       duration: playbackSession.duration,
     }
 
     playbackTimeRef.current = initialTime
     setPlaybackTime(initialTime)
-    setActivePlayback((current) => {
-      revokePlaybackSources(current)
-      return nextPlayback
-    })
+    setActivePlayback(nextPlayback)
     // Per-book speed memory: prefer last-played rate (still in playbackState
     // for the recent book), then a previously-saved rate for this book,
     // then default 1×.
@@ -351,7 +327,7 @@ export function usePlayback(
       updatedAt: Date.now(),
     })
     startTransition(() => navigate('/player'))
-  }, [client, createSourcesForItem, navigate, playbackState, setPlaybackState])
+  }, [client, navigate, playbackState, setPlaybackState])
 
   // No auto-resume on mount: saved playback state stays in localStorage
   // so the UI can offer a "Resume" affordance, but we never reopen the
@@ -377,6 +353,7 @@ export function usePlayback(
   }
 
   function stopPlayback() {
+    startRequestRef.current += 1
     pendingTrackLoadRef.current?.()
     if (audioRef.current) {
       audioRef.current.pause()
@@ -384,10 +361,7 @@ export function usePlayback(
       audioRef.current.load()
     }
     flushProgress(false)
-    setActivePlayback((current) => {
-      revokePlaybackSources(current)
-      return null
-    })
+    setActivePlayback(null)
     setIsPlaying(false)
     setPlaybackTime(0)
     setCurrentTrackDuration(0)

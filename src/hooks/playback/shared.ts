@@ -7,8 +7,18 @@ export interface ActivePlayback {
   item: BookItem
   session: PlaybackSession
   sources: string[]
+  readTrack?: (index: number) => Promise<Blob | undefined>
   trackIndex: number
   duration: number
+}
+
+export function withPlaybackTrack(playback: ActivePlayback, trackIndex: number, source: string): ActivePlayback {
+  return {
+    ...playback,
+    trackIndex,
+    sources: playback.sources.map((previous, index) =>
+      index === trackIndex ? source : previous.startsWith('blob:') ? '' : previous),
+  }
 }
 
 export function trackForTime(tracks: AudioTrack[], currentTime: number) {
@@ -62,13 +72,9 @@ export function playbackFailureMessage(error: unknown, mediaErrorCode?: number) 
 }
 
 export function hasCompleteOfflineTracks(item: BookItem, offline: OfflineBook) {
-  if (offline.status !== 'downloaded' || offline.tracks.length === 0) {
+  if (offline.tracks.length === 0) {
     return false
   }
-  if (offline.tracks.some((track) => !track.blob)) {
-    return false
-  }
-
   const expectedTracks = offline.totalTracks ?? item.audioTracks.length
   return expectedTracks === 0 || offline.tracks.length >= expectedTracks
 }

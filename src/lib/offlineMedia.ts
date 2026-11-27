@@ -148,33 +148,13 @@ export async function getOfflineBookSummary(itemId: string) {
   }
 }
 
-export async function getOfflineBook(itemId: string) {
+export async function readOfflineTrack(itemId: string, trackIndex: number) {
+  return getMediaClient().readBlob(trackAssetId(itemId, trackIndex))
+}
+
+export async function readOfflineEbook(itemId: string) {
   if (typeof indexedDB === 'undefined') return undefined
-  const client = getMediaClient()
-  let snapshots: TransferSnapshot[]
-  try {
-    snapshots = await client.list(itemId)
-  } catch {
-    return undefined
-  }
-  if (snapshots.length === 0) return undefined
-
-  const book = groupSnapshots(snapshots)[0]
-  if (!book) return undefined
-
-  const tracks = await Promise.all(book.tracks.map(async (track) => ({
-    ...track,
-    blob: await client.readBlob(trackAssetId(itemId, track.trackIndex)),
-  })))
-  const ebookBlob = book.ebookSize
-    ? await client.readBlob(ebookAssetId(itemId))
-    : undefined
-
-  return {
-    ...book,
-    tracks,
-    ebookBlob: ebookBlob ?? null,
-  }
+  return getMediaClient().readBlob(ebookAssetId(itemId))
 }
 
 export function bookItemFromOffline(book: OfflineBook): BookItem {
@@ -302,7 +282,7 @@ export async function downloadBook(
     }
 
     await packageClient.enqueue(bookAsset(item.id, bookMetadata(item, 'download', 'downloaded')))
-    return (await getOfflineBook(item.id))!
+    return (await getOfflineBookSummary(item.id))!
   } catch (error) {
     const status = isAbortError(error) || options?.signal?.aborted ? 'idle' : 'error'
     await packageClient.enqueue(bookAsset(item.id, bookMetadata(item, 'download', status)))
@@ -448,7 +428,7 @@ function toOfflineBook(snapshots: TransferSnapshot[]): OfflineBook {
       mimeType: data.mimeType,
       size: snapshot.persistedBytes || snapshot.expectedBytes,
     } satisfies OfflineTrack
-  })
+  }).sort((a, b) => a.trackIndex - b.trackIndex)
   const totalBytes = snapshots.reduce((total, snapshot) => total + snapshot.persistedBytes, 0)
   return {
     itemId: markerData?.itemId ?? snapshots[0]?.groupId ?? snapshots[0]?.id ?? '',

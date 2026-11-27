@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import type { PersistedPlaybackState } from '../../lib/types'
 import type { AudiobookshelfClient } from '../../lib/api'
 import { cachePlayedTrack } from '../../lib/offlineMedia'
-import { enableBackgroundAudio, revokePlaybackSources, totalTimeFromTrack, type ActivePlayback } from './shared'
+import { enableBackgroundAudio, revokePlaybackSources, totalTimeFromTrack, withPlaybackTrack, type ActivePlayback } from './shared'
 
 interface UsePlaybackEffectsOptions {
   activePlayback: ActivePlayback | null
@@ -68,7 +68,8 @@ export function usePlaybackEffects({
     const audio = audioRef.current
     audio.preload = 'auto'
     const currentSource = activePlayback.sources[activePlayback.trackIndex]
-    if (audio.src !== currentSource) {
+    const sourceChanged = audio.src !== currentSource
+    if (sourceChanged) {
       const playbackState = playbackStateRef.current
       audio.src = currentSource
       audio.currentTime = Math.max(
@@ -123,13 +124,17 @@ export function usePlaybackEffects({
         // loadedmetadata in the interactive track-navigation path.
         const nextKey = prefetchedSourceKey(activePlayback.session.id, nextIndex)
         const prefetchedSource = prefetchedSourcesRef.current.get(nextKey)
-        const sources = prefetchedSource
-          ? activePlayback.sources.map((source, index) => index === nextIndex ? prefetchedSource : source)
-          : activePlayback.sources
         if (prefetchedSource) {
           prefetchedSourcesRef.current.delete(nextKey)
         }
-        const next = { ...activePlayback, sources, trackIndex: nextIndex }
+        const track = activePlayback.session.audioTracks[nextIndex]
+        const source = prefetchedSource || activePlayback.sources[nextIndex]
+          || (track.contentUrl ? client.streamUrl(track.contentUrl) : '')
+        if (!source) {
+          jumpToNextTrack()
+          return
+        }
+        const next = withPlaybackTrack(activePlayback, nextIndex, source)
         autoplayPlaybackRef.current = next
         setActivePlayback(next)
         audio.src = next.sources[nextIndex]
@@ -149,6 +154,7 @@ export function usePlaybackEffects({
       }
     }
     const onTimeUpdate = () => {
+      if (audio.getAttribute('src') && audio.getAttribute('src') !== currentSource && audio.src !== currentSource) return
       const currentTime = totalTimeFromTrack(activePlayback, audio.currentTime)
       playbackTimeRef.current = currentTime
       setPlaybackTime(currentTime)
@@ -168,7 +174,7 @@ export function usePlaybackEffects({
 
     syncMediaSession(activePlayback, audio)
 
-    if (playbackChanged) {
+    if (playbackChanged && sourceChanged) {
       enableBackgroundAudio()
       void attemptAudioPlayback(audio, playAudio, onPlaybackFailure)
     }
@@ -211,7 +217,7 @@ export function usePlaybackEffects({
 
     const nextIndex = activePlayback.trackIndex + 1
     const nextSource = activePlayback.sources[nextIndex]
-    if (!nextSource || nextSource.startsWith('blob:')) {
+    if (nextIndex >= activePlayback.sources.length || nextSource?.startsWith('blob:')) {
       return
     }
 
@@ -221,23 +227,29 @@ export function usePlaybackEffects({
     }
 
     let cancelled = false
-    void cachePlayedTrack(client, activePlayback, nextIndex)
+    const prefetchedSources = prefetchedSourcesRef.current
+    let objectUrl: string | undefined
+    void (async () => {
+      const localBlob = await activePlayback.readTrack?.(nextIndex)
+      if (localBlob || cancelled) return localBlob
+      return cachePlayedTrack(client, activePlayback, nextIndex)
+    })()
       .then((blob) => {
         if (!blob || cancelled) {
           return
         }
-        const objectUrl = URL.createObjectURL(blob)
-        if (cancelled) {
-          URL.revokeObjectURL(objectUrl)
-          return
-        }
-        prefetchedSourcesRef.current.set(key, objectUrl)
-        void refreshOfflineBooks?.()
+        objectUrl = URL.createObjectURL(blob)
+        prefetchedSources.set(key, objectUrl)
+        if (nextSource) void refreshOfflineBooks?.()
       })
       .catch(() => {})
 
     return () => {
       cancelled = true
+      if (objectUrl && prefetchedSources.get(key) === objectUrl) {
+        prefetchedSources.delete(key)
+        URL.revokeObjectURL(objectUrl)
+      }
     }
   }, [activePlayback, client, refreshOfflineBooks])
 
@@ -388,6 +400,11 @@ export function usePlaybackEffects({
   }, [activePlayback])
 
   useEffect(() => {
+    for (const source of activePlaybackCleanupRef.current?.sources ?? []) {
+      if (source.startsWith('blob:') && !activePlayback?.sources.includes(source)) {
+        URL.revokeObjectURL(source)
+      }
+    }
     activePlaybackCleanupRef.current = activePlayback
   }, [activePlayback])
 

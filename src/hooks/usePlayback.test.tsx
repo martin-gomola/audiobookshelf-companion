@@ -6,12 +6,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { usePlayback } from './usePlayback'
 import type { AudiobookshelfClient } from '../lib/api'
-import { getOfflineBook } from '../lib/offlineMedia'
+import { getOfflineBookSummary, readOfflineTrack } from '../lib/offlineMedia'
 import type { AudioTrack, BookItem, PlaybackSession, PersistedPlaybackState } from '../lib/types'
 
 vi.mock('../lib/offlineMedia', () => ({
   cachePlayedTrack: vi.fn().mockResolvedValue(null),
-  getOfflineBook: vi.fn().mockResolvedValue(undefined),
+  getOfflineBookSummary: vi.fn().mockResolvedValue(undefined),
+  readOfflineTrack: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../lib/appStorage', () => ({
@@ -88,7 +89,7 @@ function wrapper({ children }: PropsWithChildren) {
 describe('usePlayback', () => {
   afterEach(() => {
     vi.restoreAllMocks()
-    vi.mocked(getOfflineBook).mockResolvedValue(undefined)
+    vi.mocked(getOfflineBookSummary).mockResolvedValue(undefined)
   })
 
   it('seeks within the current track without reloading the audio source', async () => {
@@ -237,30 +238,33 @@ describe('usePlayback', () => {
     expect(play).toHaveBeenCalled()
   })
 
-  it('keeps offline blob sources alive when skipping to the next track', async () => {
-    const offlineBook: NonNullable<Awaited<ReturnType<typeof getOfflineBook>>> = {
+  it('loads only the current and next offline track and releases the previous source', async () => {
+    const thirdTrack = buildTrack(2, item.duration, 60)
+    const allTracks = [...audioTracks, thirdTrack]
+    const offlineBook: NonNullable<Awaited<ReturnType<typeof getOfflineBookSummary>>> = {
       itemId: item.id,
       title: item.title,
       author: item.author,
       coverPath: null,
       status: 'downloaded',
       totalBytes: 2,
-      totalTracks: 2,
+      totalTracks: 3,
       updatedAt: Date.now(),
       ebookBlob: null,
-      tracks: audioTracks.map((track) => ({
+      tracks: allTracks.map((track) => ({
         trackIndex: track.index,
         title: track.title,
         duration: track.duration,
         mimeType: track.mimeType,
-        blob: new Blob([track.title], { type: track.mimeType }),
       })),
     }
-    vi.mocked(getOfflineBook).mockResolvedValue(offlineBook)
+    vi.mocked(getOfflineBookSummary).mockResolvedValue(offlineBook)
+    vi.mocked(readOfflineTrack).mockImplementation(async (_, index) => new Blob([String(index)]))
 
     const createObjectURL = vi.fn()
       .mockReturnValueOnce('blob:track-1')
       .mockReturnValueOnce('blob:track-2')
+      .mockReturnValueOnce('blob:track-3')
     const revokeObjectURL = vi.fn()
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
@@ -296,11 +300,13 @@ describe('usePlayback', () => {
     result.current.audioRef.current = audio
 
     await act(async () => {
-      await result.current.startBook(item, 0)
+      await result.current.startBook({ ...item, audioTracks: allTracks, duration: item.duration + 60 }, 0)
     })
 
     await waitFor(() => {
       expect(src).toBe('blob:track-1')
+      expect(createObjectURL).toHaveBeenCalledTimes(2)
+      expect(readOfflineTrack).not.toHaveBeenCalledWith(item.id, 2)
     })
 
     play.mockClear()
@@ -315,6 +321,7 @@ describe('usePlayback', () => {
 
     await waitFor(() => {
       expect(result.current.activePlayback?.trackIndex).toBe(1)
+      expect(readOfflineTrack).toHaveBeenCalledWith(item.id, 2)
     })
 
     act(() => {
@@ -322,7 +329,7 @@ describe('usePlayback', () => {
     })
 
     expect(play).toHaveBeenCalledTimes(1)
-    expect(revokeObjectURL).not.toHaveBeenCalled()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:track-1')
     expect(client.startPlayback).not.toHaveBeenCalled()
   })
 })

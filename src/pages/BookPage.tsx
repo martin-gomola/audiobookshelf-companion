@@ -7,7 +7,7 @@ import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
 import { usePlayerContext } from '../contexts/PlayerContext'
 import { useToast } from '../contexts/ToastContext'
-import { bookItemFromOffline, getOfflineBook } from '../lib/offlineMedia'
+import { bookItemFromOffline, getOfflineBookSummary } from '../lib/offlineMedia'
 import type { AudioTrack, DownloadProgress } from '../lib/types'
 import { formatDuration, formatProgress, formatBytes } from '../lib/utils'
 
@@ -84,8 +84,9 @@ export function BookPage() {
   const offlineItem = offline ? bookItemFromOffline(offline) : undefined
   const query = useQuery({
     queryKey: ['item', itemId],
+    networkMode: 'always',
     queryFn: async () => {
-      const localBook = offlineItem ? undefined : await getOfflineBook(itemId)
+      const localBook = offlineItem ? undefined : await getOfflineBookSummary(itemId)
       const localItem = offlineItem ?? (localBook ? bookItemFromOffline(localBook) : undefined)
       if (localItem && !isOnline) return localItem
       try {

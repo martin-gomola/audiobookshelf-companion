@@ -16,7 +16,7 @@ vi.mock('../lib/offlineMedia', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/offlineMedia')>()
   return {
     ...actual,
-    getOfflineBook: vi.fn().mockResolvedValue(undefined),
+    getOfflineBookSummary: vi.fn().mockResolvedValue(undefined),
   }
 })
 

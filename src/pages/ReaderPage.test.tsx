@@ -11,7 +11,8 @@ import type { AudiobookshelfClient } from '../lib/api'
 vi.mock('foliate-js/view.js', () => ({}))
 
 const offlineMediaMocks = vi.hoisted(() => ({
-  getOfflineBook: vi.fn(),
+  getOfflineBookSummary: vi.fn(),
+  readOfflineEbook: vi.fn(),
 }))
 
 vi.mock('../lib/offlineMedia', () => offlineMediaMocks)
@@ -73,7 +74,8 @@ function renderReaderPage() {
 
 describe('ReaderPage', () => {
   it('shows bottom loading progress while an epub is opening', async () => {
-    offlineMediaMocks.getOfflineBook.mockResolvedValue(undefined)
+    offlineMediaMocks.getOfflineBookSummary.mockResolvedValue(undefined)
+    offlineMediaMocks.readOfflineEbook.mockResolvedValue(undefined)
 
     renderReaderPage()
 

@@ -20,6 +20,7 @@ export function useOffline(client: AudiobookshelfClient) {
   const offlineBooksQuery = useQuery({
     queryKey: ['offline-books'],
     queryFn: listOfflineBooks,
+    networkMode: 'always',
     staleTime: Infinity,
   })
 

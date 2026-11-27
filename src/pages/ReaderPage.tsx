@@ -11,7 +11,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
-import { bookItemFromOffline, getOfflineBook } from '../lib/offlineMedia'
+import { bookItemFromOffline, getOfflineBookSummary, readOfflineEbook } from '../lib/offlineMedia'
 import type { BookItem } from '../lib/types'
 import { formatProgress } from '../lib/utils'
 
@@ -60,8 +60,9 @@ function ReaderPage() {
 
   const query = useQuery({
     queryKey: ['item', itemId],
+    networkMode: 'always',
     queryFn: async () => {
-      const localBook = offlineItem ? undefined : await getOfflineBook(itemId)
+      const localBook = offlineItem ? undefined : await getOfflineBookSummary(itemId)
       const localItem = offlineItem ?? (localBook ? bookItemFromOffline(localBook) : undefined)
       if (localItem && !isOnline) return localItem
       try {
@@ -180,10 +181,7 @@ function ReaderPage() {
       el.appendChild(view)
       viewRef.current = view
 
-      const offline = await getOfflineBook(item.id)
-      const blob = offline?.status === 'downloaded' && offline.ebookBlob
-        ? offline.ebookBlob
-        : await client.downloadEbook(item.id)
+      const blob = (await readOfflineEbook(item.id).catch(() => undefined)) ?? (await client.downloadEbook(item.id))
       if (cancelled) return
       setBootProgress(55)
 
@@ -283,11 +281,11 @@ function ReaderPage() {
     let objectUrl: string | null = null
 
     void (async () => {
-      const offline = await getOfflineBook(item.id)
+      const offline = await readOfflineEbook(item.id).catch(() => undefined)
       if (cancelled) return
 
-      if (offline?.status === 'downloaded' && offline.ebookBlob) {
-        objectUrl = URL.createObjectURL(offline.ebookBlob)
+      if (offline) {
+        objectUrl = URL.createObjectURL(offline)
         setPdfSrc(objectUrl)
         return
       }
