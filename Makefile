@@ -157,10 +157,9 @@ deploy:
 		if [ -n "$$LOCK_SHA" ] && [ "$$READER_SHA" != "$$LOCK_SHA" ]; then \
 			echo "  ⚠ lockfile pins $$LOCK_SHA — Docker will pull $$READER_SHA fresh on top"; \
 		fi; \
-		container_name="$$(sed -n 's/^CONTAINER_NAME=//p' .env | head -n1)"; \
-		container_name="$${container_name:-beskar-shelf-pwa}"; \
-		docker rm -f "$$container_name" >/dev/null 2>&1 || true; \
-		READER_SHA="$$READER_SHA" docker compose up -d --build
+		export READER_SHA; \
+		docker compose build && \
+		docker compose up -d --no-build
 	@echo ""
 	@container_name="$$(sed -n 's/^CONTAINER_NAME=//p' .env | head -n1)"; \
 		image_name="$$(sed -n 's/^IMAGE_NAME=//p' .env | head -n1)"; \
