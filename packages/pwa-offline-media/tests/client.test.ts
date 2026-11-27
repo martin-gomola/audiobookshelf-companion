@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   TransferOperationError,
@@ -15,6 +15,24 @@ const asset: OfflineAsset = {
 }
 
 describe('offline media client', () => {
+  it('records a quota failure and preserves previously completed assets', async () => {
+    const storage = new MemoryOfflineStorage()
+    const client = createOfflineMediaClient({
+      namespace: 'test',
+      storage,
+      network: new MemoryNetwork(() => ({ body: 'audio' })),
+      requestFactory: async () => ({ url: 'https://example.test/track' }),
+    })
+    const next = { ...asset, id: 'track-2' }
+    await client.enqueue(asset)
+    await client.start(asset.id)
+    await client.enqueue(next)
+    vi.spyOn(storage, 'putObject').mockRejectedValueOnce(new DOMException('Quota reached', 'QuotaExceededError'))
+    await expect(client.start(next.id)).rejects.toMatchObject({ name: 'QuotaExceededError' })
+    expect(await client.status(next.id)).toMatchObject({ state: 'failed', error: { code: 'quota' } })
+    expect(await client.readBlob(asset.id)).toBeDefined()
+  })
+
   it('persists one complete asset as bytes and reconstructs it on demand', async () => {
     const storage = new MemoryOfflineStorage()
     const network = new MemoryNetwork(() => ({

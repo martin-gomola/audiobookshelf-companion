@@ -240,6 +240,9 @@ function DownloadsPage() {
                     <span className="muted downloads-size">
                       {sizeLabel}
                       {book.source === 'cache' ? <span className="downloads-cached-badge">Cached</span> : null}
+                      {book.totalTracks && book.tracks.length > 0 ? (
+                        <span>{book.tracks.length === book.totalTracks ? 'Full audiobook' : `${book.tracks.length} of ${book.totalTracks} tracks`}</span>
+                      ) : null}
                     </span>
                   </span>
                 </>

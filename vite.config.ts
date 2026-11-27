@@ -18,7 +18,7 @@ function swVersionPlugin(): Plugin {
         const precacheAssets = Object.keys(bundle)
           .filter((fileName) => {
             if (fileName === 'sw.js' || fileName.endsWith('.map')) return false
-            return fileName.endsWith('.js') || fileName.endsWith('.css')
+            return /\.(m?js|css)$/.test(fileName)
           })
           .map((fileName) => `/${fileName}`)
 

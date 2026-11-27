@@ -7,7 +7,7 @@ import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
 import { usePlayerContext } from '../contexts/PlayerContext'
 import { useToast } from '../contexts/ToastContext'
-import { bookItemFromOffline, getOfflineBookSummary } from '../lib/offlineMedia'
+import { bookItemFromOffline, estimateOfflineSpace, getOfflineBookSummary, isOfflineStorageFull } from '../lib/offlineMedia'
 import type { AudioTrack, DownloadProgress } from '../lib/types'
 import { formatDuration, formatProgress, formatBytes } from '../lib/utils'
 
@@ -78,6 +78,8 @@ export function BookPage() {
   const [pendingDownloadTrackCount, setPendingDownloadTrackCount] = useState<number | null>(null)
   const [downloadProgress, setDownloadProgress] = useState<(DownloadProgress & { speedBytesPerSecond: number }) | null>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [storageFull, setStorageFull] = useState(false)
+  const [availableSpace, setAvailableSpace] = useState<number>()
   const [isStartingPlayback, setIsStartingPlayback] = useState(false)
   const downloadSpeedRef = useRef<{ bytes: number, time: number, speedBytesPerSecond: number } | null>(null)
   const offline = offlineBooks.find((book) => book.itemId === itemId)
@@ -104,7 +106,8 @@ export function BookPage() {
   const isDownloaded = offline?.status === 'downloaded'
   const canPlay = item ? item.audioTracks.length > 0 || item.duration > 0 : false
   const canRead = item ? Boolean(item.ebookFormat) : false
-  const playBlocked = !isOnline && !isDownloaded
+  const completeAudio = Boolean(offline?.tracks.length && offline.tracks.length === offline.totalTracks)
+  const playBlocked = !isOnline && !completeAudio
 
   if (query.isPending) {
     return <main className="screen"><p className="muted" style={{ textAlign: 'center', padding: '48px 0' }}>Loading…</p></main>
@@ -176,18 +179,33 @@ export function BookPage() {
 
   async function handleDownload() {
     setDownloadError(null)
-    if (!canPlay) {
-      await downloadCurrentBook(currentItem)
-      return
+    setStorageFull(false)
+    try {
+      if (!canPlay) {
+        await downloadCurrentBook(currentItem)
+        return
+      }
+
+      const tracks = currentItem.audioTracks.length > 0
+        ? currentItem.audioTracks
+        : (await client.startPlayback(currentItem.id)).audioTracks
+
+      setAvailableSpace(undefined)
+      setDownloadTracks(tracks)
+      setSelectedTrackIndices([])
+      setShowDownloadPicker(true)
+      setAvailableSpace(await estimateOfflineSpace())
+    } catch (error) {
+      showDownloadFailure(error)
     }
+  }
 
-    const tracks = currentItem.audioTracks.length > 0
-      ? currentItem.audioTracks
-      : (await client.startPlayback(currentItem.id)).audioTracks
-
-    setDownloadTracks(tracks)
-    setSelectedTrackIndices([])
-    setShowDownloadPicker(true)
+  function showDownloadFailure(error: unknown) {
+    const full = isOfflineStorageFull(error)
+    setStorageFull(full)
+    setDownloadError(full
+      ? 'Offline storage is full. Remove some downloads to free up space, then try again.'
+      : error instanceof Error ? error.message : 'The download was interrupted.')
   }
 
   async function confirmSelectedDownload() {
@@ -196,6 +214,7 @@ export function BookPage() {
     setPendingDownloadTrackCount(tracksToDownload.length)
     setDownloadProgress(null)
     setDownloadError(null)
+    setStorageFull(false)
     downloadSpeedRef.current = null
     setShowDownloadPicker(false)
     setSelectedTrackIndices([])
@@ -206,7 +225,7 @@ export function BookPage() {
         onProgress: handleDownloadProgress,
       })
     } catch (error) {
-      setDownloadError(error instanceof Error ? error.message : 'The download was interrupted.')
+      showDownloadFailure(error)
     } finally {
       setDownloadPending(false)
       setPendingDownloadTrackCount(null)
@@ -343,6 +362,7 @@ export function BookPage() {
       {downloadError || isInterruptedDownload ? (
         <p className="bd-download-error" role="status">
           {downloadError ?? 'The previous download was interrupted. Choose tracks to retry.'}
+          {storageFull ? <> <Link to="/downloads">Manage downloads</Link></> : null}
         </p>
       ) : null}
 
@@ -355,6 +375,9 @@ export function BookPage() {
               {downloadedTrackCount > 0 ? ` · ${downloadedTrackCount} downloaded` : ''}
             </span>
           </div>
+          {availableSpace !== undefined ? (
+            <p className="muted">Estimated available space: {formatBytes(availableSpace)}</p>
+          ) : null}
           <div className="chapter-list">
             {downloadTracks.map((track, index) => {
               const isSelected = selectedTrackIndices.includes(index)
@@ -412,6 +435,9 @@ export function BookPage() {
             {offlineProgressPct}% offline · {offlineProgressLabel}
             {offlineTransferLabel ? ` · ${offlineTransferLabel}` : ''}
           </span>
+          {!isDownloadInProgress && downloadedTrackCount > 0 ? (
+            <span className="muted">{completeAudio ? 'Full audiobook available offline' : 'Partially downloaded'}</span>
+          ) : null}
         </div>
       ) : null}
 

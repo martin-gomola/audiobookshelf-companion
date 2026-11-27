@@ -267,6 +267,9 @@ function toAsset(snapshot: TransferSnapshot): OfflineAsset {
 
 function toTransferError(error: unknown): TransferError {
   if (error instanceof TransferOperationError) return error.transferError
+  if (error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError') {
+    return { code: 'quota', message: 'Offline storage is full.', retryable: true }
+  }
   return {
     code: isAbortError(error) ? 'cancellation' : 'network',
     message: error instanceof Error ? error.message : 'Transfer failed.',

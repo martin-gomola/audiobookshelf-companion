@@ -696,7 +696,7 @@ function PlayerResumeGate() {
   const savedTime = playbackState?.currentTime ?? 0
 
   const itemQuery = useQuery({
-    queryKey: ['resume-item', savedItemId, isOnline],
+    queryKey: ['resume-item', savedItemId, playbackState?.duration, isOnline],
     queryFn: async () => {
       const itemId = savedItemId!
       if (isOnline) {
@@ -737,7 +737,7 @@ function PlayerResumeGate() {
   }, [savedItemId, savedTime, itemQuery.data, startBook])
 
   useEffect(() => {
-    if (!savedItemId || !itemQuery.data) {
+    if (!savedItemId || !itemQuery.data || itemQuery.data.partial) {
       return
     }
     if (attemptedForItemRef.current === savedItemId) {

@@ -214,7 +214,7 @@ export async function downloadBook(
     ? Array.from(new Set(options?.selectedTrackIndices?.filter((index) => index >= 0 && index < playback.audioTracks.length) ?? playback.audioTracks.map((_, index) => index)))
     : []
   const selectedTracks = selectedTrackIndices.map((index) => playback.audioTracks[index])
-  const itemMetadata = bookMetadata(item, 'download', 'downloading')
+  const itemMetadata = { ...bookMetadata(item, 'download', 'downloading'), totalTracks: playback.audioTracks.length }
   const marker = bookAsset(item.id, itemMetadata)
   await packageClient.enqueue(marker)
 
@@ -281,18 +281,33 @@ export async function downloadBook(
       await emitProgress(true)
     }
 
-    await packageClient.enqueue(bookAsset(item.id, bookMetadata(item, 'download', 'downloaded')))
+    await packageClient.enqueue(bookAsset(item.id, { ...itemMetadata, status: 'downloaded' }))
     return (await getOfflineBookSummary(item.id))!
   } catch (error) {
     const status = isAbortError(error) || options?.signal?.aborted ? 'idle' : 'error'
-    await packageClient.enqueue(bookAsset(item.id, bookMetadata(item, 'download', status)))
-    await emitProgress(true)
+    try {
+      await packageClient.enqueue(bookAsset(item.id, { ...itemMetadata, status }))
+      await emitProgress(true)
+    } catch (updateError) {
+      if (!isOfflineStorageFull(error)) throw updateError
+    }
     throw error
   } finally {
     options?.signal?.removeEventListener('abort', stopCurrent)
     unsubscribe()
     currentAssetId = undefined
   }
+}
+
+export function isOfflineStorageFull(error: unknown) {
+  return Boolean(error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError')
+    || (error instanceof TransferOperationError && error.transferError.code === 'quota')
+}
+
+export async function estimateOfflineSpace() {
+  const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
+  if (estimate?.quota == null || estimate.usage == null) return undefined
+  return Math.max(0, estimate.quota - estimate.usage)
 }
 
 export async function cachePlayedTrack(
@@ -312,10 +327,13 @@ export async function cachePlayedTrack(
     await packageClient.start(asset.id)
   }
 
-  await packageClient.enqueue(bookAsset(
-    activePlayback.item.id,
-    bookMetadata(activePlayback.item, 'cache', 'downloaded'),
-  ))
+  const marker = metadata(await packageClient.status(bookAssetId(activePlayback.item.id)))
+  if (marker?.kind !== 'book' || marker.source !== 'download') {
+    await packageClient.enqueue(bookAsset(activePlayback.item.id, {
+      ...bookMetadata(activePlayback.item, 'cache', 'downloaded'),
+      totalTracks: activePlayback.session.audioTracks.length,
+    }))
+  }
   return packageClient.readBlob(asset.id)
 }
 

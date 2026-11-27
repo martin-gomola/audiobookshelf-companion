@@ -171,6 +171,18 @@ describe('BookPage', () => {
     vi.restoreAllMocks()
   })
 
+  it('links to download management when there is no space for an ebook', async () => {
+    renderBookPage({
+      appOverrides: {
+        downloadCurrentBook: vi.fn().mockRejectedValue(new DOMException('Quota reached', 'QuotaExceededError')),
+      },
+    })
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Download' }))
+    expect(await screen.findByRole('link', { name: 'Manage downloads' })).toHaveAttribute('href', '/downloads')
+    expect(screen.getByText(/offline storage is full/i)).toBeInTheDocument()
+  })
+
   it('shows a download action for ebook-only titles', async () => {
     renderBookPage()
 

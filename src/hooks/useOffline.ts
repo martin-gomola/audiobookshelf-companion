@@ -37,6 +37,7 @@ export function useOffline(client: AudiobookshelfClient) {
     }
 
     const controller = new AbortController()
+    void navigator.storage?.persist?.().catch(() => false)
     const task = (async () => {
       setDownloadingItemIds((current) => (
         current.includes(item.id) ? current : [...current, item.id]

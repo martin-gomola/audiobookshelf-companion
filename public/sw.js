@@ -65,6 +65,17 @@ self.addEventListener('fetch', (event) => {
   // with Safari's probing and subsequent 206 range requests.
   if (request.destination === 'audio' || request.headers.has('range')) return
 
+  // Module requests send different headers than precache requests. These
+  // same-origin hashed files always have the same content.
+  if (url.origin === self.location.origin && !url.search && url.pathname.startsWith('/assets/') && PRECACHE.includes(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_NAME)
+        .then((cache) => cache.match(url.pathname, { ignoreVary: true }))
+        .then((cached) => cached || fetch(request))
+    )
+    return
+  }
+
   // Cover images: cache-first in a long-lived cache (survives app updates)
   // Strip query params (token) from cache key so covers survive token rotation
   if (/\/(?:abs\/)?api\/items\/[^/]+\/cover$/.test(url.pathname)) {
