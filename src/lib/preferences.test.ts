@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  getReaderThemePreference,
   getRemainingTimeModePreference,
   getSkipSecondsPreference,
   getThemePreference,
+  setReaderThemePreference,
   setRemainingTimeModePreference,
   setSkipSecondsPreference,
   setThemePreference,
@@ -20,17 +22,20 @@ describe('preferences', () => {
     window.localStorage.setItem('beskar:pwa:theme', 'dark')
 
     expect(getThemePreference()).toBe('dark')
+    expect(getReaderThemePreference()).toBe('sepia')
   })
 
   it('normalizes invalid stored values back to defaults', () => {
     window.localStorage.setItem('beskar:pwa:preferences', JSON.stringify({
       version: 1,
       theme: 'sepia',
+      readerTheme: 'bogus',
       skipSeconds: 7,
       remainingTimeMode: 'bogus',
     }))
 
     expect(getThemePreference()).toBe('system')
+    expect(getReaderThemePreference()).toBe('sepia')
     expect(getSkipSecondsPreference()).toBe(30)
     expect(getRemainingTimeModePreference()).toBe('book')
   })
@@ -45,6 +50,7 @@ describe('preferences', () => {
     expect(JSON.parse(window.localStorage.getItem('beskar:pwa:preferences') ?? 'null')).toEqual({
       version: 1,
       theme: 'dark',
+      readerTheme: 'sepia',
       skipSeconds: 30,
       remainingTimeMode: 'book',
     })
@@ -62,6 +68,14 @@ describe('preferences', () => {
     expect(getThemePreference()).toBe('dark')
     expect(getSkipSecondsPreference()).toBe(15)
     expect(getRemainingTimeModePreference()).toBe('elapsed')
+  })
+
+  it('persists the reader theme independently of the app theme', () => {
+    setReaderThemePreference('dark')
+    setThemePreference('light')
+
+    expect(getReaderThemePreference()).toBe('dark')
+    expect(getThemePreference()).toBe('light')
   })
 
   it('clamps invalid skip seconds to the default', () => {

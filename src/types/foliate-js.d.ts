@@ -57,6 +57,9 @@ declare module 'foliate-js/view.js' {
     getCFI(index: number, range?: Range): string
     renderer: HTMLElement & {
       setAttribute(name: string, value: string): void
+      setStyles?(styles: string): void
+      getContents?(): Array<{ doc: Document | null }>
+      render?(): void
       prev(distance?: number): Promise<void>
       next(distance?: number): Promise<void>
     }

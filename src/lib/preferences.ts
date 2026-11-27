@@ -1,4 +1,5 @@
 export type ThemeChoice = 'light' | 'dark' | 'system'
+export type ReaderTheme = 'light' | 'sepia' | 'dark'
 export type RemainingTimeMode = 'book' | 'track' | 'elapsed'
 
 export const SKIP_SECONDS_OPTIONS = [10, 15, 30, 45, 60] as const
@@ -10,6 +11,7 @@ const DEFAULT_REMAINING_MODE: RemainingTimeMode = 'book'
 interface PreferencesState {
   version: 1
   theme: ThemeChoice
+  readerTheme: ReaderTheme
   skipSeconds: SkipSeconds
   remainingTimeMode: RemainingTimeMode
 }
@@ -20,6 +22,7 @@ const PREFERENCES_VERSION = 1
 const DEFAULT_PREFERENCES: PreferencesState = {
   version: PREFERENCES_VERSION,
   theme: 'system',
+  readerTheme: 'sepia',
   skipSeconds: DEFAULT_SKIP_SECONDS,
   remainingTimeMode: DEFAULT_REMAINING_MODE,
 }
@@ -48,6 +51,7 @@ function readPreferences(): PreferencesState {
       return {
         version: PREFERENCES_VERSION,
         theme: normalizeThemeChoice(parsed?.theme),
+        readerTheme: parsed?.readerTheme === 'light' || parsed?.readerTheme === 'dark' ? parsed.readerTheme : 'sepia',
         skipSeconds: normalizeSkipSeconds(parsed?.skipSeconds),
         remainingTimeMode: normalizeRemainingTimeMode(parsed?.remainingTimeMode),
       }
@@ -95,6 +99,16 @@ export function setThemePreference(theme: ThemeChoice) {
     ...current,
     theme: normalizeThemeChoice(theme),
   })
+  emitChange()
+}
+
+export function getReaderThemePreference(): ReaderTheme {
+  return readPreferences().readerTheme
+}
+
+export function setReaderThemePreference(readerTheme: ReaderTheme) {
+  const current = readPreferences()
+  writePreferences({ ...current, readerTheme })
   emitChange()
 }
 

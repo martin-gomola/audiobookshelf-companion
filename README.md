@@ -1,11 +1,19 @@
+<div align="center">
+
 # Audiobookshelf Companion
 
-An unofficial PWA companion for [Audiobookshelf](https://github.com/advplyr/audiobookshelf). Browse your library, play audiobooks, read EPUB/PDF books, sync progress, and download books for offline use.
+<p><strong>Listen, read, and take your Audiobookshelf library offline.</strong></p>
 
-> **Live demo:** [beskar-shelf.onrender.com](https://beskar-shelf.onrender.com)
-> The demo runs on Render's free tier, so the first visit after a period of inactivity may take ~1 minute while the service wakes up.
+![Client · PWA](https://img.shields.io/badge/Client-PWA-2f7a6b)
+![Books · Audio, EPUB, PDF](https://img.shields.io/badge/Books-Audio%20%C2%B7%20EPUB%20%C2%B7%20PDF-56645f)
 
-## Screenshots
+[Why Companion](#why-companion) · [Quick start](#quick-start) · [Deploy](#deploy) · [Development](#development) · [Library tools](#library-management)
+
+</div>
+
+**Audiobookshelf Companion** is an unofficial client for an existing [Audiobookshelf](https://github.com/advplyr/audiobookshelf) server. Browse your shelves, pick up where you left off, or download books to listen and read without a connection.
+
+<div align="center">
 
 <table>
   <tr>
@@ -22,41 +30,37 @@ An unofficial PWA companion for [Audiobookshelf](https://github.com/advplyr/audi
   </tr>
 </table>
 
-## The Armory
+</div>
 
-- Library browsing with home shelves
-- Chapter list, resume state, item detail
-- Player with rate control, seek, queue, progress sync
-- EPUB/PDF reader via shared `shelf-pdf-reader` component
-- Offline downloads stored in IndexedDB
-- Library metadata management (titles, authors, collections, series)
+## Why Companion
 
-## Layout
+The same library often contains both audiobooks and ebooks. Companion gives both formats a home in one installable app, with chapter navigation and playback speed for audio, reading controls for EPUB, and a dedicated PDF viewer. Listening and reading progress syncs through Audiobookshelf. Downloads live in your browser on the device where you saved them.
 
-```text
-audiobookshelf-companion/
-├── src/                     # React + TypeScript source
-├── public/                  # Icons, favicon
-├── index.html
-├── package.json
-├── vite.config.ts           # Vite + PWA + proxy
-├── Dockerfile               # Multi-stage build → nginx
-├── nginx.conf               # PWA container nginx template
-├── tools/                   # application-specific Audiobookshelf helpers
-├── Makefile
-└── .env.example
+## Quick start
+
+[Try the hosted demo](https://beskar-shelf.onrender.com) or run it against your own server. The Render demo can take about a minute to wake up after being idle.
+
+For a local checkout, use Node.js 22 and Make. Create the configuration file with `make setup`.
+
+```bash
+make setup
 ```
 
-## Quick Start
+Set `ABS_URL` in `.env` to your Audiobookshelf server URL. Install dependencies and start the app.
 
 ```bash
 make install
 make dev
 ```
 
+Open [localhost:5173](http://localhost:5173), enter your server URL, and sign in with your Audiobookshelf account. For an always-on install, use [Docker](#docker).
+
+> [!IMPORTANT]
+> Vite includes `VITE_DEMO_*` values in the browser bundle. Use those settings only with a public demo account. Store tooling credentials in your local `.env`.
+
 ## Configuration
 
-Copy `.env.example` to `.env`:
+These settings go in the local `.env` file.
 
 | Variable | Purpose |
 |---|---|
@@ -64,7 +68,7 @@ Copy `.env.example` to `.env`:
 | `VITE_ABS_PROXY_BASE` | Dev proxy prefix (default `/abs`) |
 | `VITE_DEMO_USERNAME` | Optional pre-filled login username — public demo only, never real creds |
 | `VITE_DEMO_PASSWORD` | Optional pre-filled login password — public demo only, never real creds |
-| `ABS_URL` | Optional Audiobookshelf base URL for local tooling and dev proxy |
+| `ABS_URL` | Audiobookshelf base URL for the dev proxy and library tools |
 | `ABS_TOKEN` | Optional API token for metadata management |
 | `ABS_LIBRARY_ID` | Optional target library for metadata management |
 | `IMAGE_NAME` | Docker image tag for app deployment |
@@ -72,36 +76,9 @@ Copy `.env.example` to `.env`:
 | `APP_PORT` | Host port exposed by the app container |
 | `ABS_UPSTREAM` | Audiobookshelf base URL the app container proxies to |
 
-### Get an API token
-
-If you want to use repo tooling that expects `ABS_TOKEN`, you can obtain one
-without opening the Audiobookshelf UI token screen:
-
-```bash
-make abs-token
-```
-
-The helper prompts for your Audiobookshelf URL, username, and password, then
-prints the token so you can paste it into `.env`.
-
-### Fill missing descriptions
-
-Export books with empty Audiobookshelf descriptions into a JSON file you can
-fill in and apply later:
-
-```bash
-make abs-descriptions
-./tools/fill-abs-descriptions --apply descriptions.todo.json
-```
-
-The tool reads `ABS_URL` or `ABS_LOCAL_URL`, `ABS_TOKEN`, and `ABS_LIBRARY_ID`
-from `.env`.
-
 ## Development
 
 ```bash
-make install    # dependencies
-make dev        # Vite dev server + ABS proxy
 make lint       # linter
 make test       # tests
 make build      # production bundle
@@ -110,17 +87,16 @@ make check      # all app, PWA, and Compose checks
 
 `make dev` proxies browser requests to `ABS_URL` under `/abs`, sidestepping CORS when your Audiobookshelf server sits on a different origin.
 
-### Architecture plans
+### Project docs
 
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Shared PDF reader](https://github.com/martin-gomola/shelf-pdf-reader)
 - [Reusable PWA offline media library](docs/OFFLINE_MEDIA_LIBRARY_PLAN.md) —
-  phased extraction of download, IndexedDB and namespaced localStorage handling
-  into a repository-local package that can serve Beskar and another PWA.
+  phased extraction of download, IndexedDB and namespaced localStorage handling.
 
 ## Deploy
 
-This repo now owns the Audiobookshelf Companion app only. Manage the Audiobookshelf
-server itself in your infrastructure repo, then point the app at it
-through `ABS_UPSTREAM`.
+Audiobookshelf runs separately. Set `ABS_UPSTREAM` to the server URL reachable from the deployment host.
 
 ### Render (free tier)
 
@@ -141,22 +117,21 @@ request after idle takes ~1 minute while the service restarts.
 ### Docker
 
 ```bash
-cp .env.example .env
-$EDITOR .env
-docker compose up -d --build
+make setup
+# Set ABS_UPSTREAM in .env
+make deploy
 ```
 
 The container serves the PWA on `http://localhost:4173` and proxies `/abs/*`
 to `ABS_UPSTREAM`, so the app can stay same-origin without bundling the
 Audiobookshelf server into this repo.
 
-If you prefer Make targets, `make deploy`, `make deploy-down`, and `make deploy-logs`
-now wrap the same Compose commands.
+Use `make deploy-logs` to inspect the container and `make deploy-down` to stop it.
 
 ## Audio preparation
 
-YouTube-to-MP3 preparation moved to the shared
-[`data-extraction`](../data-extraction) repository. The compatibility targets
+YouTube-to-MP3 preparation moved to the shared `data-extraction` checkout.
+The compatibility targets
 `make download` and `make download-dry-run` delegate there and use the shared
 queue at `../data-extraction/inputs/book-yt-links.txt`.
 
@@ -174,3 +149,20 @@ If `qpdf` isn't installed (`brew install qpdf` / `apt install qpdf`), `fix-ebook
 ## Library Management
 
 The `abs-library-manager` skill fixes titles, authors, collections, and series metadata through the Audiobookshelf API after a library scan.
+
+### Get an API token
+
+```bash
+make abs-token
+```
+
+The helper prompts for your Audiobookshelf URL, username, and password, then prints the token for your local `.env`.
+
+### Fill missing descriptions
+
+```bash
+make abs-descriptions
+./tools/fill-abs-descriptions --apply descriptions.todo.json
+```
+
+Fill in the descriptions in `descriptions.todo.json` before applying it. The tool reads `ABS_URL` or `ABS_LOCAL_URL`, `ABS_TOKEN`, and `ABS_LIBRARY_ID` from `.env`.

@@ -12,6 +12,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useAppContext } from '../contexts/AppContext'
 import { useClient } from '../contexts/ClientContext'
 import { bookItemFromOffline, getOfflineBookSummary, readOfflineEbook } from '../lib/offlineMedia'
+import { getReaderThemePreference, setReaderThemePreference, type ReaderTheme } from '../lib/preferences'
 import type { BookItem } from '../lib/types'
 import { formatProgress } from '../lib/utils'
 
@@ -20,12 +21,10 @@ import { formatProgress } from '../lib/utils'
 // but there's no point re-setting it.
 configurePdfWorker(pdfWorkerUrl)
 
-type ReaderTheme = 'light' | 'sepia' | 'dark'
-
 const THEMES: Record<ReaderTheme, { bg: string; fg: string; label: string }> = {
   light: { bg: '#ffffff', fg: '#1a1a1a', label: 'Light' },
   sepia: { bg: '#f5efe4', fg: '#1f1a15', label: 'Sepia' },
-  dark:  { bg: '#1a1a1a', fg: '#d4d4d4', label: 'Dark' },
+  dark:  { bg: '#191919', fg: '#dad6ce', label: 'Night' },
 }
 
 const FONT_SIZES = [14, 16, 18, 20, 22, 24]
@@ -48,7 +47,7 @@ function ReaderPage() {
   const [showUI, setShowUI] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
   const [showToc, setShowToc] = useState(false)
-  const [theme, setTheme] = useState<ReaderTheme>('sepia')
+  const [theme, setTheme] = useState(getReaderThemePreference)
   const [fontSize, setFontSize] = useState(DEFAULT_FONT_SIZE)
   const [ready, setReady] = useState(false)
   const [bootProgress, setBootProgress] = useState(0)
@@ -80,10 +79,8 @@ function ReaderPage() {
   const isPdf = item?.ebookFormat === 'pdf'
   const itemRef = useRef(item)
   itemRef.current = item
-  const themeRef = useRef(theme)
-  themeRef.current = theme
-  const fontSizeRef = useRef(fontSize)
-  fontSizeRef.current = fontSize
+  const appearanceRef = useRef({ theme, fontSize })
+  appearanceRef.current = { theme, fontSize }
 
   const commitReaderProgress = useCallback(async (payload: { cfi: string; progress: number }) => {
     const currentItem = itemRef.current
@@ -120,44 +117,27 @@ function ReaderPage() {
 
   const applyTheme = useCallback((t: ReaderTheme, size: number) => {
     const view = viewRef.current
-    if (!view?.renderer) return
+    if (!view || view.isFixedLayout) return
     const { bg, fg } = THEMES[t]
-
-    const renderer = view.renderer as HTMLElement & { setAttribute(n: string, v: string): void }
-    renderer.setAttribute('style', [
-      `--light-bg: ${bg}`,
-      `--light-fg: ${fg}`,
-      `--font-size: ${size}px`,
-    ].join('; '))
-
-    const filterPart = view.renderer as unknown as { style?: CSSStyleDeclaration }
-    if (filterPart.style) {
-      if (t === 'dark') {
-        filterPart.style.setProperty('filter', 'invert(1) hue-rotate(180deg)')
-      } else {
-        filterPart.style.removeProperty('filter')
+    view.renderer?.setStyles?.(`
+      html {
+        --theme-bg-color: ${bg};
+        color-scheme: ${t === 'dark' ? 'dark' : 'light'};
+        background-color: ${bg} !important;
       }
-    }
-
-    for (const content of (view.renderer as unknown as { getContents?(): Array<{ doc: Document }> })?.getContents?.() ?? []) {
-      const doc = content.doc
-      if (!doc) continue
-      let styleEl = doc.getElementById('beskar-reader-style')
-      if (!styleEl) {
-        styleEl = doc.createElement('style')
-        styleEl.id = 'beskar-reader-style'
-        doc.head.appendChild(styleEl)
+      body {
+        background-color: ${bg} !important;
+        color: ${fg} !important;
+        font-family: Georgia, "Times New Roman", serif !important;
+        font-size: ${size}px !important;
+        line-height: 1.65 !important;
       }
-      styleEl.textContent = `
-        body {
-          background: ${bg} !important;
-          color: ${fg} !important;
-          font-family: Georgia, "Times New Roman", serif !important;
-          font-size: ${size}px !important;
-          line-height: 1.75 !important;
-        }
-      `
-    }
+      p {
+        text-align: start !important;
+        line-height: inherit !important;
+        ${t === 'dark' ? 'color: inherit !important;' : ''}
+      }
+    `)
   }, [])
 
   useEffect(() => {
@@ -197,12 +177,23 @@ function ReaderPage() {
       const bookToc = (view as unknown as { book?: { toc?: TocItem[] } }).book?.toc ?? []
       setToc(bookToc)
 
-      if (view.renderer) {
-        view.renderer.setAttribute('flow', 'paginated')
-        view.renderer.setAttribute('gap', '5%')
-        view.renderer.setAttribute('max-inline-size', '720px')
-        view.renderer.setAttribute('max-column-count', '1')
-        view.renderer.setAttribute('animated', '')
+      const renderer = view.renderer
+      if (renderer && !view.isFixedLayout) {
+        const render = renderer.render?.bind(renderer)
+        const getContents = renderer.getContents?.bind(renderer)
+        if (render && getContents) {
+          // Foliate's resize observer can fire while the next chapter iframe has no body.
+          renderer.render = () => {
+            if (getContents()[0]?.doc?.body) render()
+          }
+        }
+        renderer.setAttribute('flow', 'paginated')
+        renderer.setAttribute('gap', '5%')
+        renderer.setAttribute('max-inline-size', '640px')
+        renderer.setAttribute('max-column-count', '1')
+        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          renderer.setAttribute('animated', '')
+        }
       }
 
       view.addEventListener('relocate', ((e: CustomEvent) => {
@@ -224,9 +215,7 @@ function ReaderPage() {
         }
       }) as EventListener)
 
-      view.addEventListener('load', (() => {
-        applyTheme(themeRef.current, fontSizeRef.current)
-      }) as EventListener)
+      applyTheme(appearanceRef.current.theme, appearanceRef.current.fontSize)
 
       const savedCfi = item.ebookLocation || localStorage.getItem(`beskar:reader:${item.id}`) || null
       await view.init({
@@ -234,6 +223,7 @@ function ReaderPage() {
         showTextStart: !savedCfi,
       })
 
+      if (cancelled) return
       setBootProgress(100)
       setReady(true)
     })()
@@ -429,6 +419,49 @@ function ReaderPage() {
         <button className="reader-close-btn" onClick={toggleUI} aria-label="Hide controls">
           ✕
         </button>
+        {showSettings && (
+          <div className="reader-settings-panel">
+            <div className="reader-settings-row">
+              <span>Size</span>
+              <div className="reader-font-controls">
+                <button
+                  className="icon-button"
+                  disabled={fontSize <= FONT_SIZES[0]}
+                  onClick={() => setFontSize((s) => Math.max(FONT_SIZES[0], s - 2))}
+                >
+                  A−
+                </button>
+                <span>{fontSize}px</span>
+                <button
+                  className="icon-button"
+                  disabled={fontSize >= FONT_SIZES[FONT_SIZES.length - 1]}
+                  onClick={() => setFontSize((s) => Math.min(FONT_SIZES[FONT_SIZES.length - 1], s + 2))}
+                >
+                  A+
+                </button>
+              </div>
+            </div>
+            <div className="reader-settings-row">
+              <span>Theme</span>
+              <div className="reader-theme-buttons">
+                {(Object.keys(THEMES) as ReaderTheme[]).map((key) => (
+                  <button
+                    key={key}
+                    className={`reader-theme-swatch ${theme === key ? 'active' : ''}`}
+                    style={{ background: THEMES[key].bg, color: THEMES[key].fg }}
+                    aria-pressed={theme === key}
+                    onClick={() => {
+                      setTheme(key)
+                      setReaderThemePreference(key)
+                    }}
+                  >
+                    {THEMES[key].label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* TOC panel */}
@@ -480,46 +513,6 @@ function ReaderPage() {
         </div>
       </footer>
 
-      {/* Settings panel */}
-      {showSettings && (
-        <div className="reader-settings-panel">
-          <div className="reader-settings-row">
-            <span>Size</span>
-            <div className="reader-font-controls">
-              <button
-                className="icon-button"
-                disabled={fontSize <= FONT_SIZES[0]}
-                onClick={() => setFontSize((s) => Math.max(FONT_SIZES[0], s - 2))}
-              >
-                A−
-              </button>
-              <span>{fontSize}px</span>
-              <button
-                className="icon-button"
-                disabled={fontSize >= FONT_SIZES[FONT_SIZES.length - 1]}
-                onClick={() => setFontSize((s) => Math.min(FONT_SIZES[FONT_SIZES.length - 1], s + 2))}
-              >
-                A+
-              </button>
-            </div>
-          </div>
-          <div className="reader-settings-row">
-            <span>Theme</span>
-            <div className="reader-theme-buttons">
-              {(Object.keys(THEMES) as ReaderTheme[]).map((key) => (
-                <button
-                  key={key}
-                  className={`reader-theme-swatch ${theme === key ? 'active' : ''}`}
-                  style={{ background: THEMES[key].bg, color: THEMES[key].fg }}
-                  onClick={() => setTheme(key)}
-                >
-                  {THEMES[key].label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
