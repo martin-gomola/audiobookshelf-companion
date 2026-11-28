@@ -128,13 +128,6 @@ Audiobookshelf server into this repo.
 
 Use `make deploy-logs` to inspect the container and `make deploy-down` to stop it.
 
-## Audio preparation
-
-YouTube-to-MP3 preparation moved to the shared `data-extraction` checkout.
-The compatibility targets
-`make download` and `make download-dry-run` delegate there and use the shared
-queue at `../data-extraction/inputs/book-yt-links.txt`.
-
 ## Ebook Utilities
 
 `tools/fix-ebooks` moves flat ebook files into per-book subdirectories so Audiobookshelf can scan them. Every PDF it moves is also linearised in place via `qpdf` so the in-app reader can stream the first page without downloading the whole file:
